@@ -191,6 +191,10 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
   dynamic onPlaybackError(error) {
     emitPresentation(AppStatePlaybackErrorEvent(errorMessage: error.toString()));
   }
+
+  void setIsSpotifyPage(bool value) {
+    emit(state.copyWith(isSpotifyPage: value));
+  }
 }
 
 class AppStatePlaybackErrorEvent extends AppStateEvent {

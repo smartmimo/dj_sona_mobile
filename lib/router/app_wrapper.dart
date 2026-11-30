@@ -1,5 +1,6 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:bloc_presentation/bloc_presentation.dart';
+import 'package:djsona_mobile/constants/color_constants.dart';
 import 'package:djsona_mobile/cubits/app_state_cubit/app_state.dart';
 import 'package:djsona_mobile/cubits/app_state_cubit/app_state_cubit.dart';
 import 'package:djsona_mobile/router/error_widget.dart';
@@ -39,8 +40,8 @@ class AppWrapper extends StatelessWidget {
               return AnimatedTheme(
                 data: ThemeData(
                   colorScheme: ColorScheme.light(
-                    primary: state.primaryColor,
-                    secondary: state.secondaryColor,
+                    primary: state.isSpotifyPage ? ColorConstants.spotifyGreen : state.primaryColor,
+                    secondary: state.isSpotifyPage ? ColorConstants.white : state.secondaryColor,
                   ),
                 ),
                 duration: const Duration(milliseconds: 500),

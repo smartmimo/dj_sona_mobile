@@ -57,7 +57,7 @@ class ButtonMaster extends StatelessWidget {
       height: isSecondary ? 36 : 48,
       width: double.infinity,
       child: ElevatedButton(
-        onPressed: isDisabled ? null : onPressed,
+        onPressed: isDisabled || isLoading ? null : onPressed,
         style: ButtonStyle(
           backgroundColor: _getBackgroundColor(context),
           shape: WidgetStateProperty.all<RoundedRectangleBorder>(

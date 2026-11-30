@@ -57,6 +57,7 @@ dependencies:
   url_launcher: ^6.3.2
 
   material_ui: any
+  flutter_appauth: ^13.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

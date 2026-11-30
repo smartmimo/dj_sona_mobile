@@ -76,6 +76,7 @@ class LandingPage extends StatelessWidget {
             canPop: false,
             onPopInvokedWithResult: (_, __) async {
               tabsRouter.setActiveIndex(0);
+              _appStateCubit.setIsSpotifyPage(false);
             },
             child: Container(
               height: bottomBarHeight,
@@ -142,7 +143,10 @@ class LandingPage extends StatelessWidget {
             ),
           ],
         ),
-        onPressed: () => tabsRouter.setActiveIndex(index),
+        onPressed: () {
+          tabsRouter.setActiveIndex(index);
+          _appStateCubit.setIsSpotifyPage(text == MenuItemsManager.spotify.text);
+        },
       ),
     );
   }

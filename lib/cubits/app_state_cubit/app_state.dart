@@ -14,6 +14,7 @@ class AppState {
   final ConnectivityResult connectivityResult;
   final List<Playlist> playlistsAndLikedSongs;
   final String? playlistLoadingName;
+  final bool isSpotifyPage;
   AppState({
     this.error,
     this.primaryColor = ColorConstants.primary,
@@ -21,6 +22,7 @@ class AppState {
     this.playlistsAndLikedSongs = const [],
     this.playlistLoadingName,
     required this.connectivityResult,
+    this.isSpotifyPage = false,
   });
 
   List<Playlist> get playlists => List<Playlist>.from(
@@ -38,6 +40,7 @@ class AppState {
     List<Playlist>? playlistsAndLikedSongs,
     ValueGetter<String?>? playlistLoadingName,
     ConnectivityResult? connectivityResult,
+    bool? isSpotifyPage,
   }) {
     return AppState(
       error: error != null ? error() : this.error,
@@ -46,6 +49,7 @@ class AppState {
       playlistsAndLikedSongs: playlistsAndLikedSongs ?? this.playlistsAndLikedSongs,
       playlistLoadingName: playlistLoadingName != null ? playlistLoadingName() : this.playlistLoadingName,
       connectivityResult: connectivityResult ?? this.connectivityResult,
+      isSpotifyPage: isSpotifyPage ?? this.isSpotifyPage,
     );
   }
 }

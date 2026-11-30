@@ -33,10 +33,6 @@
 
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-
-                <data
-                    android:scheme="djsona"
-                    android:host="spotify-auth-callback" />
             </intent-filter>
         </activity>
 

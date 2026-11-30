@@ -38,7 +38,7 @@ abstract class MenuItemsManager {
     IconConstants.customHeartFilled,
     const LikedSongsRoute(),
   );
-  static final _spotify = MenuItem(
+  static final spotify = MenuItem(
     "Spotify",
     IconConstants.spotify,
     IconConstants.spotifyFilled,
@@ -52,5 +52,5 @@ abstract class MenuItemsManager {
     isVisible: false,
   );
 
-  static final List<MenuItem> menuItems = [_homePage, _playlists, _likedSongs, _spotify, _appInfo];
+  static final List<MenuItem> menuItems = [_homePage, _playlists, _likedSongs, spotify, _appInfo];
 }

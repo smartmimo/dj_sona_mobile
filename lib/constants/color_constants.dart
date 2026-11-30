@@ -55,4 +55,6 @@ class ColorConstants {
   static const Color shadowColor = Color(0x26000000);
   static const Color primary = Color.fromARGB(255, 173, 24, 114);
   static const Color secondary = Color(0xFFE19FD7);
+  static const Color spotifyGreen = Color(0xFF1DB954);
+  static const Color spotifyBlack = Color(0xFF191414);
 }
