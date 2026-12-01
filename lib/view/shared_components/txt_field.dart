@@ -37,6 +37,7 @@ class TxtFormField extends StatelessWidget {
     this.crossAxisAlignment,
     this.borderColor = ColorConstants.grey,
     this.borderWidth = 1,
+    this.textAndIconsSpacing = 8,
     this.autofillHints,
   });
 
@@ -64,6 +65,7 @@ class TxtFormField extends StatelessWidget {
   final CrossAxisAlignment? crossAxisAlignment;
   final Color borderColor;
   final double borderWidth;
+  final double textAndIconsSpacing;
   final Iterable<String>? autofillHints;
 
   @override
@@ -110,7 +112,7 @@ class TxtFormField extends StatelessWidget {
                   size: _iconSize,
                 )
               }
-            ].withHorizontalElementsSpacing(12),
+            ].withHorizontalElementsSpacing(textAndIconsSpacing),
           ),
         ),
         if (StringUtils.isNotEmpty(field.errorText)) ...{

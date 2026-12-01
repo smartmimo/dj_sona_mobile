@@ -75,20 +75,22 @@ class HomePage extends StatelessWidget {
         ),
         child: Material(
           type: MaterialType.transparency,
-          child: Column(
-            children: [
-              Padding(
-                padding: StyleConstants.edgeInsetsH16T16,
-                child: _getSearchString(context, state),
-              ),
-              Expanded(child: _getSongList(context, state)),
-            ],
-          ),
+          // child: Column(
+          //   children: [
+          //     Padding(
+          //       padding: StyleConstants.edgeInsetsH16T16,
+          //       child: _getSearchString(context, state),
+          //     ),
+          //     Expanded(child: _getSongList(context, state)),
+          //   ],
+          // ),
+          child: _getSongList(context, state),
         ),
       ),
     );
   }
 
+  // ignore: unused_element
   Widget _getSearchString(BuildContext context, MusicSearchState state) {
     final TextTheme textTheme = Theme.of(context).textTheme;
 

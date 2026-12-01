@@ -64,6 +64,7 @@ class FilterChipWidget extends StatelessWidget {
           ),
         ),
         elevation: WidgetStateProperty.all<double>(0),
+        padding: WidgetStateProperty.all<EdgeInsets>(padding),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

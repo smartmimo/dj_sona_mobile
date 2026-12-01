@@ -61,9 +61,10 @@ class SortButton<T> extends StatelessWidget {
       animated: true,
       style: MenuStyle(
         elevation: WidgetStateProperty.all(0),
+        // elevation: WidgetStateProperty.all(1),
         backgroundColor: WidgetStateProperty.all(Colors.transparent),
-        padding: WidgetStateProperty.all(StyleConstants.edgeInsetsR8),
-        // visualDensity: VisualDensity.comfortable,
+        // backgroundColor: WidgetStateProperty.all(ColorConstants.spotifyBlack.withAlpha(30)),
+        padding: WidgetStateProperty.all(StyleConstants.edgeInsetsH8V4),
       ),
     );
   }

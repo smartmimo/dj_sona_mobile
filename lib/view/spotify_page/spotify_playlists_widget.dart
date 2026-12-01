@@ -25,7 +25,7 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
   static const double _textFieldIconsSize = 18;
   static const double _textFieldHeight = 40;
   static const double _playlistCoverSize = 56;
-  static final TextEditingController textController = TextEditingController();
+  static final TextEditingController _textController = TextEditingController();
 
   @override
   Widget build(BuildContext context) {
@@ -109,15 +109,17 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
   Widget _getSearchField(BuildContext context, SpotifyState state) {
     return Expanded(
       child: TxtFormField(
-        controller: textController,
-        labeltext: "By name",
+        controller: _textController,
+        hintText: "By name",
         prefixIcon: const Icon(IconConstants.search, size: _textFieldIconsSize),
         suffixIcon: _getTextFieldSuffixIcon(context, state),
         borderRadius: StyleConstants.radius100,
         borderColor: ColorConstants.spotifyGreen,
         textFieldHeight: _textFieldHeight,
+        padding: StyleConstants.edgeInsetsH8,
         onChanged: BlocProvider.of<SpotifyCubit>(context).onPlaylistSearchChanged,
         borderWidth: 2,
+        textAndIconsSpacing: 4,
       ),
     );
   }
@@ -133,7 +135,7 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
         child: IconButton(
           padding: EdgeInsets.zero,
           onPressed: () {
-            textController.clear();
+            _textController.clear();
             FocusScope.of(context).unfocus();
             BlocProvider.of<SpotifyCubit>(context).onPlaylistSearchChanged(StringUtils.emptyString);
           },
