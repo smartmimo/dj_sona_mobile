@@ -213,6 +213,7 @@ class LandingPage extends StatelessWidget {
   Widget _getCurrentConnectivity(BuildContext context) {
     return BlocBuilder<AppStateCubit, AppState>(
       bloc: _appStateCubit,
+      buildWhen: (previous, current) => previous.connectivityResult != current.connectivityResult,
       builder: (context, state) {
         if (state.connectivityResult == ConnectivityResult.none) {
           return Container(

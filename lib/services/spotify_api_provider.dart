@@ -1,6 +1,7 @@
 import 'package:djsona_mobile/services/api/api_service.dart';
 import 'package:djsona_mobile/types/page.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
+import 'package:djsona_mobile/types/spotify_playlist_track.dart';
 import 'package:djsona_mobile/types/spotify_user_details.dart';
 
 class SpotifyApiProvider {
@@ -8,6 +9,8 @@ class SpotifyApiProvider {
   const SpotifyApiProvider(this._apiService);
 
   static const int PLAYLIST_LIMIT_PER_PAGE = 50;
+
+  static const int TRACK_LIMIT_PER_PAGE = 100;
   Future<SpotifyUserDetails> loginToSpotify(String accessToken) async {
     final result = await _apiService.get("https://api.spotify.com/v1/me", headers: {
       "Authorization": "Bearer $accessToken",
@@ -26,5 +29,22 @@ class SpotifyApiProvider {
     );
 
     return Page.fromJson(result.data, SpotifyPlaylist.fromJson);
+  }
+
+  Future<Page<SpotifyPlaylistTrack>> getPlaylistTracks(
+    String accessToken,
+    String playlistId, {
+    int offset = 0,
+  }) async {
+    final result = await _apiService.get(
+      "https://api.spotify.com/v1/playlists/$playlistId/tracks"
+      "?limit=$TRACK_LIMIT_PER_PAGE"
+      "&offset=$offset"
+      "&market=from_token"
+      "&additional_types=track,episode",
+      headers: {"Authorization": "Bearer $accessToken"},
+    );
+
+    return Page.fromJson(result.data, SpotifyPlaylistTrack.fromJson);
   }
 }

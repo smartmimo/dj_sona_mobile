@@ -30,6 +30,7 @@ class SearchAppbar extends StatelessWidget {
   Widget build(context) {
     return BlocBuilder<AppStateCubit, AppState>(
       bloc: _appStateCubit,
+      buildWhen: (previous, current) => previous.connectivityResult != current.connectivityResult,
       builder: (context, state) {
         return TxtFormField(
           controller: textController,

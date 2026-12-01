@@ -134,7 +134,7 @@ class SpotifyPage extends StatelessWidget {
 
   Widget _getContent(BuildContext context, SpotifyState state) {
     if (state.isLoggedIn) {
-      return const Padding(
+      return Padding(
         padding: StyleConstants.edgeInsets8,
         child: SpotifyPlaylistsWidget(),
       );

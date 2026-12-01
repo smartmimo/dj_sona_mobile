@@ -1,18 +1,354 @@
+import 'package:auto_route/auto_route.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:djsona_mobile/constants/color_constants.dart';
+import 'package:djsona_mobile/constants/icon_constants.dart';
+import 'package:djsona_mobile/constants/style_constants.dart';
+import 'package:djsona_mobile/cubits/app_state_cubit/app_state.dart';
+import 'package:djsona_mobile/cubits/app_state_cubit/app_state_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_cubit.dart';
+import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
+import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
+import 'package:djsona_mobile/types/spotify_playlist_track.dart';
+import 'package:djsona_mobile/utils/image_utils.dart';
+import 'package:djsona_mobile/utils/theme_utils/elements_spacing_extension.dart';
+import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
+import 'package:djsona_mobile/view/shared_components/appbar_widget.dart';
+import 'package:djsona_mobile/view/shared_components/loading_widget.dart';
+import 'package:djsona_mobile/view/shared_components/network_img.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SpotifyPlaylistPage extends StatelessWidget {
-  const SpotifyPlaylistPage({
+  SpotifyPlaylistPage({
     super.key,
+    required this.spotifyCubit,
     required this.playlist,
   });
 
+  final SpotifyCubit spotifyCubit;
   final SpotifyPlaylist playlist;
+  final _scroll = ScrollController();
+
+  final AppStateCubit _appStateCubit = serviceLocator.get<AppStateCubit>();
+
+  static const double _trackPictureSize = 48;
 
   @override
   Widget build(BuildContext context) {
-    return Text(playlist.name, style: Theme.of(context).textTheme.titleLarge);
+    return BlocProvider.value(
+      value: spotifyCubit..fetchAllPlaylistTracks(playlist.id),
+      child: BlocBuilder<SpotifyCubit, SpotifyState>(
+        buildWhen: (prev, curr) =>
+            prev.playlistTracks != curr.playlistTracks ||
+            prev.playlistTracksStatus != curr.playlistTracksStatus ||
+            prev.playlistTracksFor != curr.playlistTracksFor,
+        builder: _mapStateToWidget,
+      ),
+    );
+  }
+
+  Widget _mapStateToWidget(BuildContext context, SpotifyState state) {
+    return Scaffold(
+      backgroundColor: ImageUtils.lightenColor(Theme.of(context).colorScheme.secondary, 0.6),
+      resizeToAvoidBottomInset: false,
+      appBar: AppBarWidget(
+        leading: _getAppBarIcon(context, state),
+        content: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _getAppBarTitles(context, state),
+            if (state.isLoggedIn) ...{
+              _getLogoutButton(context),
+            },
+          ],
+        ),
+      ),
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          image: DecorationImage(
+            image: AssetImage("assets/images/dj_sona_icon.png"),
+            opacity: 0.1,
+          ),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: _getContent(context, state),
+        ),
+      ),
+    );
+  }
+
+  Widget? _getAppBarIcon(BuildContext context, SpotifyState state) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            if (state.isLoggedIn) ...{
+              CircleAvatar(
+                backgroundColor: Theme.of(context).colorScheme.secondary,
+                child: ClipRRect(
+                  borderRadius: StyleConstants.radius100,
+                  child: NetworkImg(
+                    state.userDetails!.images.firstOrNull?.url,
+                    width: AppBarWidget.leadingSize,
+                    height: AppBarWidget.leadingSize,
+                    fit: BoxFit.cover,
+                    defaultImageIcon: IconConstants.user,
+                    defaultImageIconColor: ColorConstants.spotifyGreen,
+                    defaultImageIconSize: AppBarWidget.leadingSize / 1.6,
+                  ),
+                ),
+              ),
+            },
+            Container(
+              width: AppBarWidget.leadingSize,
+              height: AppBarWidget.leadingSize,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.6),
+                boxShadow: StyleConstants.standardShadow,
+                borderRadius: StyleConstants.radius100,
+              ),
+              child: InkWell(
+                borderRadius: StyleConstants.radius100,
+                onTap: AutoRouter.of(context).pop,
+                splashColor: Theme.of(context).colorScheme.secondary,
+                child: const Icon(
+                  IconConstants.chevronLeft,
+                  color: ColorConstants.spotifyBlack,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _getAppBarTitles(BuildContext context, SpotifyState state) {
+    if (state.isLoggedIn) {
+      return Flexible(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              playlist.name,
+              style: Theme.of(context).textTheme.bodyXLBold.copyWith(color: ColorConstants.white),
+              overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              "${playlist.totalTracks} songs${state.playlistTracksStatus == PlaylistTracksStatus.partially_loaded ? " (Loaded ${state.playlistTracks.length})" : ""}",
+              style: Theme.of(context).textTheme.bodyLBold.copyWith(color: ColorConstants.paleGrey01),
+            ),
+          ].withVerticalElementsSpacing(4),
+        ),
+      );
+    } else {
+      return Text(
+        "Spotify",
+        style: Theme.of(context).textTheme.bodyXLBold.copyWith(color: ColorConstants.white),
+      );
+    }
+  }
+
+  Widget _getLogoutButton(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.5),
+        borderRadius: StyleConstants.radius100,
+        boxShadow: StyleConstants.standardShadow,
+      ),
+      width: AppBarWidget.leadingSize,
+      height: AppBarWidget.leadingSize,
+      child: Material(
+        type: MaterialType.transparency,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.hardEdge,
+        child: IconButton(
+          icon: const Icon(
+            IconConstants.logOut,
+            size: AppBarWidget.leadingSize / 1.6,
+            color: ColorConstants.white,
+          ),
+          onPressed: BlocProvider.of<SpotifyCubit>(context).logout,
+          padding: EdgeInsets.zero,
+          splashColor: Theme.of(context).colorScheme.secondary.withValues(alpha: 1),
+          splashRadius: AppBarWidget.leadingSize / 2,
+        ),
+      ),
+    );
+  }
+
+  Widget _getContent(BuildContext context, SpotifyState state) {
+    if (!state.isLoggedIn) {
+      return const Center(child: Text('Log in to Spotify to see this playlist'));
+    }
+
+    final cubit = context.read<SpotifyCubit>();
+
+    // Tracks in state may still belong to a previously opened playlist.
+    final isThisPlaylist = state.playlistTracksFor == playlist.id;
+    final status = isThisPlaylist ? state.playlistTracksStatus : PlaylistTracksStatus.loading;
+
+    switch (status) {
+      case PlaylistTracksStatus.loading:
+        return const Center(child: CircularProgressIndicator());
+
+      case PlaylistTracksStatus.failure:
+        return Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Could not load songs'),
+              FilledButton(
+                onPressed: () => cubit.fetchAllPlaylistTracks(playlist.id),
+                child: const Text('Retry'),
+              ),
+            ].withVerticalElementsSpacing(12),
+          ),
+        );
+
+      default:
+        final tracks = state.playlistTracks;
+        if (tracks.isEmpty) {
+          return const Center(child: Text('This playlist is empty'));
+        }
+        return BlocBuilder<AppStateCubit, AppState>(
+          bloc: _appStateCubit,
+          buildWhen: (previous, current) => previous.connectivityResult != current.connectivityResult,
+          builder: (context, state) => RefreshIndicator(
+            onRefresh: state.connectivityResult == ConnectivityResult.none
+                ? Future.value
+                : () => cubit.fetchAllPlaylistTracks(playlist.id),
+            child: Scrollbar(
+              controller: _scroll,
+              interactive: true,
+              thumbVisibility: true,
+              thickness: 8,
+              radius: const Radius.circular(4),
+              child: ListView.builder(
+                controller: _scroll,
+                itemCount: tracks.length + (status == PlaylistTracksStatus.partially_loaded ? 1 : 0),
+                itemBuilder: (context, i) => i < tracks.length
+                    ? _TrackTile(
+                        item: tracks[i],
+                        readOnly: state.connectivityResult == ConnectivityResult.none,
+                      )
+                    : const LoadingWidget(),
+              ),
+            ),
+          ),
+        );
+    }
+  }
+}
+
+class _TrackTile extends StatelessWidget {
+  const _TrackTile({required this.item, this.readOnly = false});
+  final SpotifyPlaylistTrack item;
+  final bool readOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final track = item.track!; // null entries are filtered in the cubit
+    final theme = Theme.of(context);
+    final unavailable = readOnly || track.isPlayable == false;
+
+    final subtitleStyle = theme.textTheme.bodyM.copyWith(
+      color: ColorConstants.spotifyBlack.withValues(alpha: 0.7),
+    );
+
+    return Opacity(
+      opacity: unavailable ? 0.5 : 1,
+      child: Padding(
+        padding: StyleConstants.edgeInsetsH16V8,
+        child: Row(
+          children: [
+            _TrackCover(url: track.coverUrl),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    track.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyXLBold.copyWith(color: ColorConstants.spotifyBlack),
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      if (track.explicit) ...[
+                        const _ExplicitBadge(),
+                      ],
+                      Expanded(
+                        child: Text(
+                          track.isEpisode ? 'Episode' : track.artistNames,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: subtitleStyle,
+                        ),
+                      ),
+                    ].withHorizontalElementsSpacing(4),
+                  ),
+                ],
+              ),
+            ),
+            Text(track.durationLabel, style: subtitleStyle),
+          ].withHorizontalElementsSpacing(12),
+        ),
+      ),
+    );
+  }
+}
+
+class _TrackCover extends StatelessWidget {
+  const _TrackCover({this.url});
+  final String? url;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: NetworkImg(
+        url,
+        width: SpotifyPlaylistPage._trackPictureSize,
+        height: SpotifyPlaylistPage._trackPictureSize,
+        defaultImageIcon: IconConstants.playlist,
+        defaultImageIconColor: ColorConstants.white,
+        defaultImageIconBackgroundColor: ColorConstants.spotifyGreen,
+      ),
+    );
+  }
+}
+
+class _ExplicitBadge extends StatelessWidget {
+  const _ExplicitBadge();
+  static const double size = 16;
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: ColorConstants.lightGrey,
+        borderRadius: BorderRadius.circular(2),
+      ),
+      child: Align(
+        alignment: AlignmentGeometry.center,
+        child: Text(
+          'E',
+          style: Theme.of(context)
+              .textTheme
+              .bodySBold
+              .copyWith(color: ImageUtils.lightenColor(Theme.of(context).colorScheme.secondary, 0.6)),
+        ),
+      ),
+    );
   }
 }

@@ -3,6 +3,7 @@ import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
 import 'package:djsona_mobile/services/spotify_api_provider.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
 import 'package:djsona_mobile/types/page.dart';
+import 'package:djsona_mobile/types/spotify_playlist_track.dart';
 import 'package:djsona_mobile/types/spotify_user_details.dart';
 import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
@@ -163,5 +164,73 @@ class SpotifyCubit extends Cubit<SpotifyState> {
 
   void onFiltersChanged({required SpotifyPlaylistFilters filters}) {
     emit(state.copyWith(filters: filters));
+  }
+
+  Future<void> fetchAllPlaylistTracks(String playlistId) async {
+    // Already loaded or loading this playlist, e.g. the page was rebuilt.
+    if (state.playlistTracksFor == playlistId && (state.playlistTracksStatus == PlaylistTracksStatus.loading)) {
+      return;
+    }
+
+    if (state.playlistTracksFor != playlistId) {
+      emit(state.copyWith(
+        playlistTracksFor: playlistId,
+        playlistTracks: const [],
+        playlistTracksStatus: PlaylistTracksStatus.loading,
+      ));
+    }
+
+    try {
+      final token = state.accessToken!;
+
+      // 1. First page: gives us the real total.
+      final first = await _spotifyLoginApiProvider.getPlaylistTracks(
+        token,
+        playlistId,
+        offset: 0,
+      );
+
+      final all = <SpotifyPlaylistTrack>[...first.items];
+
+      // Show something right away.
+      if (isClosed || state.playlistTracksFor != playlistId) return;
+      emit(state.copyWith(
+        playlistTracks: all.where((t) => t.track != null).toList(),
+        playlistTracksStatus: PlaylistTracksStatus.partially_loaded,
+      ));
+
+      // 2. Remaining offsets, computed from the fresh total.
+      final offsets = [
+        for (var o = SpotifyApiProvider.TRACK_LIMIT_PER_PAGE;
+            o < first.total;
+            o += SpotifyApiProvider.TRACK_LIMIT_PER_PAGE)
+          o,
+      ];
+
+      // 3. Fetch in bounded batches; Future.wait keeps results in order.
+      const concurrency = 15;
+      for (var i = 0; i < offsets.length; i += concurrency) {
+        final batch = offsets.skip(i).take(concurrency);
+        final pages = await Future.wait(
+          batch.map((o) => _spotifyLoginApiProvider.getPlaylistTracks(token, playlistId, offset: o)),
+        );
+
+        for (final p in pages) {
+          all.addAll(p.items);
+        }
+
+        if (isClosed || state.playlistTracksFor != playlistId) return;
+        emit(state.copyWith(
+          playlistTracks: all.where((t) => t.track != null).toList(),
+        ));
+      }
+      emit(state.copyWith(playlistTracksStatus: PlaylistTracksStatus.loaded));
+    } catch (_) {
+      if (isClosed || state.playlistTracksFor != playlistId) return;
+      // Keep whatever already loaded; only show failure if nothing did.
+      if (state.playlistTracks.isEmpty) {
+        emit(state.copyWith(playlistTracksStatus: PlaylistTracksStatus.failure));
+      }
+    }
   }
 }

@@ -1,11 +1,15 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:djsona_mobile/constants/color_constants.dart';
 import 'package:djsona_mobile/constants/icon_constants.dart';
 import 'package:djsona_mobile/constants/style_constants.dart';
+import 'package:djsona_mobile/cubits/app_state_cubit/app_state.dart';
+import 'package:djsona_mobile/cubits/app_state_cubit/app_state_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_playlist_filters.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
 import 'package:djsona_mobile/router/app_router.dart';
+import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
 import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:djsona_mobile/utils/theme_utils/elements_spacing_extension.dart';
@@ -18,7 +22,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart' hide FilterChip;
 
 class SpotifyPlaylistsWidget extends StatelessWidget {
-  const SpotifyPlaylistsWidget({
+  SpotifyPlaylistsWidget({
     super.key,
   });
 
@@ -26,6 +30,7 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
   static const double _textFieldHeight = 40;
   static const double _playlistCoverSize = 56;
   static final TextEditingController _textController = TextEditingController();
+  final AppStateCubit _appStateCubit = serviceLocator.get<AppStateCubit>();
 
   @override
   Widget build(BuildContext context) {
@@ -70,20 +75,25 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
       children: [
         _getFilters(context, state),
         Expanded(
-          child: RefreshIndicator(
-            onRefresh: cubit.loadPlaylists,
-            child: ListView.builder(
-              physics: const AlwaysScrollableScrollPhysics(),
-              itemCount: filteredPlaylists.length,
-              itemBuilder: (context, i) {
-                final SpotifyPlaylist p = filteredPlaylists[i];
-                return _LibraryTile(
-                  leading: _PlaylistCover(playlist: p),
-                  title: p.name,
-                  subtitle: _subtitle(p),
-                  onTap: () => context.pushRoute(SpotifyPlaylistRoute(playlist: p)),
-                );
-              },
+          child: BlocBuilder<AppStateCubit, AppState>(
+            bloc: _appStateCubit,
+            buildWhen: (previous, current) => previous.connectivityResult != current.connectivityResult,
+            builder: (context, state) => RefreshIndicator(
+              onRefresh: state.connectivityResult == ConnectivityResult.none ? Future.value : cubit.loadPlaylists,
+              child: ListView.builder(
+                physics: const AlwaysScrollableScrollPhysics(),
+                itemCount: filteredPlaylists.length,
+                itemBuilder: (context, i) {
+                  final SpotifyPlaylist p = filteredPlaylists[i];
+                  return _LibraryTile(
+                    leading: _PlaylistCover(playlist: p),
+                    title: p.name,
+                    subtitle: _subtitle(p),
+                    onTap: () => context.pushRoute(SpotifyPlaylistRoute(playlist: p, spotifyCubit: cubit)),
+                    readOnly: state.connectivityResult == ConnectivityResult.none,
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -184,46 +194,51 @@ class _LibraryTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.onTap,
+    this.readOnly = false,
   });
 
   final Widget leading;
   final String title;
   final String subtitle;
   final VoidCallback? onTap;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: StyleConstants.radius8,
-      child: Padding(
-        padding: StyleConstants.edgeInsets8,
-        child: Row(
-          children: [
-            leading,
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyXLBold.copyWith(color: ColorConstants.spotifyBlack),
-                  ),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyM.copyWith(
-                      color: ColorConstants.spotifyBlack.withValues(alpha: 0.7),
+    return Opacity(
+      opacity: readOnly ? 0.5 : 1,
+      child: InkWell(
+        onTap: readOnly ? null : onTap,
+        borderRadius: StyleConstants.radius8,
+        child: Padding(
+          padding: StyleConstants.edgeInsets8,
+          child: Row(
+            children: [
+              leading,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyXLBold.copyWith(color: ColorConstants.spotifyBlack),
                     ),
-                  ),
-                ].withVerticalElementsSpacing(2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyM.copyWith(
+                        color: ColorConstants.spotifyBlack.withValues(alpha: 0.7),
+                      ),
+                    ),
+                  ].withVerticalElementsSpacing(2),
+                ),
               ),
-            ),
-          ].withHorizontalElementsSpacing(12),
+            ].withHorizontalElementsSpacing(12),
+          ),
         ),
       ),
     );

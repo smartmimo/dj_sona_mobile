@@ -95,6 +95,7 @@ class _$AppRouter extends RootStackRouter {
         routeData: routeData,
         child: SpotifyPlaylistPage(
           key: args.key,
+          spotifyCubit: args.spotifyCubit,
           playlist: args.playlist,
         ),
       );
@@ -369,12 +370,14 @@ class SpotifyRoute extends PageRouteInfo<void> {
 class SpotifyPlaylistRoute extends PageRouteInfo<SpotifyPlaylistRouteArgs> {
   SpotifyPlaylistRoute({
     Key? key,
+    required SpotifyCubit spotifyCubit,
     required SpotifyPlaylist playlist,
   }) : super(
           SpotifyPlaylistRoute.name,
           path: 'spotify-playlist-page',
           args: SpotifyPlaylistRouteArgs(
             key: key,
+            spotifyCubit: spotifyCubit,
             playlist: playlist,
           ),
         );
@@ -385,15 +388,18 @@ class SpotifyPlaylistRoute extends PageRouteInfo<SpotifyPlaylistRouteArgs> {
 class SpotifyPlaylistRouteArgs {
   const SpotifyPlaylistRouteArgs({
     this.key,
+    required this.spotifyCubit,
     required this.playlist,
   });
 
   final Key? key;
 
+  final SpotifyCubit spotifyCubit;
+
   final SpotifyPlaylist playlist;
 
   @override
   String toString() {
-    return 'SpotifyPlaylistRouteArgs{key: $key, playlist: $playlist}';
+    return 'SpotifyPlaylistRouteArgs{key: $key, spotifyCubit: $spotifyCubit, playlist: $playlist}';
   }
 }
