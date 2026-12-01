@@ -51,10 +51,10 @@ class _$AppRouter extends RootStackRouter {
         child: const LikedSongsPage(),
       );
     },
-    SpotifyRoute.name: (routeData) {
+    SpotifyTabRoute.name: (routeData) {
       return MaterialPageX<dynamic>(
         routeData: routeData,
-        child: const SpotifyPage(),
+        child: const SpotifyTab(),
       );
     },
     AppInfoRoute.name: (routeData) {
@@ -80,6 +80,22 @@ class _$AppRouter extends RootStackRouter {
         child: PlaylistScreenPage(
           key: args.key,
           playlistName: args.playlistName,
+        ),
+      );
+    },
+    SpotifyRoute.name: (routeData) {
+      return MaterialPageX<dynamic>(
+        routeData: routeData,
+        child: const SpotifyPage(),
+      );
+    },
+    SpotifyPlaylistRoute.name: (routeData) {
+      final args = routeData.argsAs<SpotifyPlaylistRouteArgs>();
+      return MaterialPageX<dynamic>(
+        routeData: routeData,
+        child: SpotifyPlaylistPage(
+          key: args.key,
+          playlist: args.playlist,
         ),
       );
     },
@@ -124,9 +140,21 @@ class _$AppRouter extends RootStackRouter {
                   parent: LandingRoute.name,
                 ),
                 RouteConfig(
-                  SpotifyRoute.name,
-                  path: 'spotify-page',
+                  SpotifyTabRoute.name,
+                  path: 'spotify-tab',
                   parent: LandingRoute.name,
+                  children: [
+                    RouteConfig(
+                      SpotifyRoute.name,
+                      path: '',
+                      parent: SpotifyTabRoute.name,
+                    ),
+                    RouteConfig(
+                      SpotifyPlaylistRoute.name,
+                      path: 'spotify-playlist-page',
+                      parent: SpotifyTabRoute.name,
+                    ),
+                  ],
                 ),
                 RouteConfig(
                   AppInfoRoute.name,
@@ -230,15 +258,16 @@ class LikedSongsRoute extends PageRouteInfo<void> {
 }
 
 /// generated route for
-/// [SpotifyPage]
-class SpotifyRoute extends PageRouteInfo<void> {
-  const SpotifyRoute()
+/// [SpotifyTab]
+class SpotifyTabRoute extends PageRouteInfo<void> {
+  const SpotifyTabRoute({List<PageRouteInfo>? children})
       : super(
-          SpotifyRoute.name,
-          path: 'spotify-page',
+          SpotifyTabRoute.name,
+          path: 'spotify-tab',
+          initialChildren: children,
         );
 
-  static const String name = 'SpotifyRoute';
+  static const String name = 'SpotifyTabRoute';
 }
 
 /// generated route for
@@ -320,5 +349,51 @@ class PlaylistScreenRouteArgs {
   @override
   String toString() {
     return 'PlaylistScreenRouteArgs{key: $key, playlistName: $playlistName}';
+  }
+}
+
+/// generated route for
+/// [SpotifyPage]
+class SpotifyRoute extends PageRouteInfo<void> {
+  const SpotifyRoute()
+      : super(
+          SpotifyRoute.name,
+          path: '',
+        );
+
+  static const String name = 'SpotifyRoute';
+}
+
+/// generated route for
+/// [SpotifyPlaylistPage]
+class SpotifyPlaylistRoute extends PageRouteInfo<SpotifyPlaylistRouteArgs> {
+  SpotifyPlaylistRoute({
+    Key? key,
+    required SpotifyPlaylist playlist,
+  }) : super(
+          SpotifyPlaylistRoute.name,
+          path: 'spotify-playlist-page',
+          args: SpotifyPlaylistRouteArgs(
+            key: key,
+            playlist: playlist,
+          ),
+        );
+
+  static const String name = 'SpotifyPlaylistRoute';
+}
+
+class SpotifyPlaylistRouteArgs {
+  const SpotifyPlaylistRouteArgs({
+    this.key,
+    required this.playlist,
+  });
+
+  final Key? key;
+
+  final SpotifyPlaylist playlist;
+
+  @override
+  String toString() {
+    return 'SpotifyPlaylistRouteArgs{key: $key, playlist: $playlist}';
   }
 }

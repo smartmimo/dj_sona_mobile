@@ -36,6 +36,7 @@ class TxtFormField extends StatelessWidget {
     this.isFilled = true,
     this.crossAxisAlignment,
     this.borderColor = ColorConstants.grey,
+    this.borderWidth = 1,
     this.autofillHints,
   });
 
@@ -62,6 +63,7 @@ class TxtFormField extends StatelessWidget {
   final double? textFieldHeight;
   final CrossAxisAlignment? crossAxisAlignment;
   final Color borderColor;
+  final double borderWidth;
   final Iterable<String>? autofillHints;
 
   @override
@@ -86,6 +88,7 @@ class TxtFormField extends StatelessWidget {
             color: _getBackgroundColor(context),
             border: Border.all(
               color: StringUtils.isNotEmpty(field.errorText) ? ColorConstants.errorText : borderColor,
+              width: borderWidth,
             ),
             borderRadius: _getBorderRadius,
           ),

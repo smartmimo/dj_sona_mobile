@@ -11,6 +11,7 @@ import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
 import 'package:djsona_mobile/view/shared_components/appbar_widget.dart';
 import 'package:djsona_mobile/view/shared_components/button_master.dart';
 import 'package:djsona_mobile/view/shared_components/network_img.dart';
+import 'package:djsona_mobile/view/spotify_page/spotify_playlists_widget.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -49,6 +50,7 @@ class SpotifyPage extends StatelessWidget {
         decoration: const BoxDecoration(
           image: DecorationImage(
             image: AssetImage("assets/images/dj_sona_icon.png"),
+            opacity: 0.1,
           ),
         ),
         child: Material(
@@ -70,6 +72,9 @@ class SpotifyPage extends StatelessWidget {
                 width: AppBarWidget.leadingSize,
                 height: AppBarWidget.leadingSize,
                 fit: BoxFit.cover,
+                defaultImageIcon: IconConstants.user,
+                defaultImageIconColor: ColorConstants.spotifyGreen,
+                defaultImageIconSize: AppBarWidget.leadingSize / 1.6,
               ),
             ),
           )
@@ -129,21 +134,9 @@ class SpotifyPage extends StatelessWidget {
 
   Widget _getContent(BuildContext context, SpotifyState state) {
     if (state.isLoggedIn) {
-      return Padding(
-        padding: StyleConstants.edgeInsets16,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: [
-            Text(
-              "Welcome to Spotify, ${state.userDetails?.displayName ?? ""}",
-              style: Theme.of(context).textTheme.bodyXLBold.copyWith(color: ColorConstants.spotifyBlack),
-            ),
-            Text(
-              "You can now enjoy your favorite music and playlists.",
-              style: Theme.of(context).textTheme.bodyL.copyWith(color: ColorConstants.spotifyBlack),
-            ),
-          ].withVerticalElementsSpacing(16),
-        ),
+      return const Padding(
+        padding: StyleConstants.edgeInsets8,
+        child: SpotifyPlaylistsWidget(),
       );
     } else {
       return Padding(

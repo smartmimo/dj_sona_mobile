@@ -1,5 +1,7 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:djsona_mobile/router/playlists_tab.dart';
+import 'package:djsona_mobile/router/spotify_tab.dart';
+import 'package:djsona_mobile/types/spotify_playlist.dart';
 import 'package:djsona_mobile/view/app_info_page/app_info_page.dart';
 import 'package:djsona_mobile/view/home_page/home_page.dart';
 import 'package:djsona_mobile/view/landing_page/landing_page.dart';
@@ -7,6 +9,7 @@ import 'package:djsona_mobile/view/liked_songs_page/liked_songs_page.dart';
 import 'package:djsona_mobile/view/playlists_page/playlists_page.dart';
 import 'package:djsona_mobile/view/shared_components/playlist_screen_page.dart';
 import 'package:djsona_mobile/view/spotify_page/spotify_page.dart';
+import 'package:djsona_mobile/view/spotify_page/spotify_playlist_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'app_wrapper.dart';
 
@@ -34,7 +37,14 @@ part 'app_router.gr.dart';
               ],
             ),
             AutoRoute(page: LikedSongsPage),
-            AutoRoute(page: SpotifyPage),
+            AutoRoute(
+              name: "SpotifyTabRoute",
+              page: SpotifyTab,
+              children: [
+                AutoRoute(page: SpotifyPage, initial: true),
+                AutoRoute(page: SpotifyPlaylistPage),
+              ],
+            ),
             AutoRoute(page: AppInfoPage),
           ],
         ),

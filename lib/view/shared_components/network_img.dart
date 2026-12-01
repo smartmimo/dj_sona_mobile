@@ -16,6 +16,8 @@ class NetworkImg extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.defaultImageIconSize = 30,
     this.defaultImageIconColor = ColorConstants.blackish,
+    this.defaultImageIcon = IconConstants.images,
+    this.defaultImageIconBackgroundColor,
   }) : super(key: key);
   final String? _imageUrl;
   final BoxFit fit;
@@ -23,6 +25,8 @@ class NetworkImg extends StatelessWidget {
   final double? width;
   final double defaultImageIconSize;
   final Color defaultImageIconColor;
+  final Color? defaultImageIconBackgroundColor;
+  final IconData defaultImageIcon;
 
   static const double _loadingWidgetSize = 20;
 
@@ -64,11 +68,11 @@ class NetworkImg extends StatelessWidget {
     return Container(
       width: width,
       height: height,
-      color: Theme.of(context).colorScheme.secondary,
+      color: defaultImageIconBackgroundColor ?? Theme.of(context).colorScheme.secondary,
       child: ClipRRect(
         borderRadius: StyleConstants.radius100,
         child: Icon(
-          IconConstants.images,
+          defaultImageIcon,
           size: defaultImageIconSize,
           color: defaultImageIconColor,
         ),

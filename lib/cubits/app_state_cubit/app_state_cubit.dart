@@ -25,7 +25,7 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
     });
   }
 
-  void init() async {
+  void init() {
     final List<Playlist> playlistsAndLikedSongs = _localStorageManager.listPlaylists();
     emit(state.copyWith(playlistsAndLikedSongs: playlistsAndLikedSongs, playlistLoadingName: () => null));
   }

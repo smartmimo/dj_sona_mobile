@@ -94,4 +94,6 @@ class IconConstants {
   static const IconData version = IconData(0xE919, fontFamily: "icons-bs");
   static const IconData spotify = IconData(0xEA42, fontFamily: "icons-bs");
   static const IconData spotifyFilled = IconData(0xEA41, fontFamily: "icons-bs");
+  static const IconData tracks = IconData(0xE96F, fontFamily: "icons-bs");
+  static const IconData sort = IconData(0xE9E4, fontFamily: "icons-bs");
 }

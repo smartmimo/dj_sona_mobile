@@ -42,7 +42,7 @@ abstract class MenuItemsManager {
     "Spotify",
     IconConstants.spotify,
     IconConstants.spotifyFilled,
-    const SpotifyRoute(),
+    const SpotifyTabRoute(),
   );
   static final _appInfo = MenuItem(
     "Info",

@@ -134,4 +134,8 @@ abstract class StringUtils {
       return '$bytes bytes';
     }
   }
+
+  static String pluralize(String s, int totalTracks) {
+    return totalTracks != 1 ? '${s}s' : s;
+  }
 }
