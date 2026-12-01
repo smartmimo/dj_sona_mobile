@@ -1,6 +1,7 @@
 import 'package:djsona_mobile/constants/color_constants.dart';
 import 'package:djsona_mobile/constants/icon_constants.dart';
 import 'package:djsona_mobile/constants/style_constants.dart';
+import 'package:djsona_mobile/utils/image_utils.dart';
 import 'package:djsona_mobile/view/shared_components/filter_chip_widget.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -61,9 +62,9 @@ class SortButton<T> extends StatelessWidget {
       animated: true,
       style: MenuStyle(
         elevation: WidgetStateProperty.all(0),
-        // elevation: WidgetStateProperty.all(1),
-        backgroundColor: WidgetStateProperty.all(Colors.transparent),
-        // backgroundColor: WidgetStateProperty.all(ColorConstants.spotifyBlack.withAlpha(30)),
+        backgroundColor: WidgetStateProperty.all(
+          ImageUtils.lightenColor(Theme.of(context).colorScheme.secondary, 0.6),
+        ),
         padding: WidgetStateProperty.all(StyleConstants.edgeInsetsH8V4),
       ),
     );
