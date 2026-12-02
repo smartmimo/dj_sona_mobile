@@ -163,11 +163,11 @@ class SpotifyCubit extends Cubit<SpotifyState> {
   }
 
   void onPlaylistSearchChanged(String? value) {
-    emit(state.copyWith(filters: state.filters.copyWith(searchQuery: value)));
+    emit(state.copyWith(playlistFilters: state.playlistFilters.copyWith(searchQuery: value)));
   }
 
   void onFiltersChanged({required SpotifyPlaylistFilters filters}) {
-    emit(state.copyWith(filters: filters));
+    emit(state.copyWith(playlistFilters: filters));
   }
 
   Future<void> fetchAllPlaylistTracks(String playlistId) async {
@@ -237,6 +237,19 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     }
   }
 
+  void onTrackSearchChanged(String? value) {
+    emit(state.copyWith(trackSearchQuery: value));
+  }
+
+  List<SpotifyPlaylistTrack> getFilteredTracks() {
+    if (StringUtils.isEmpty(state.trackSearchQuery)) return state.playlistTracks;
+    return state.playlistTracks
+        .where((track) =>
+            (track.track?.name.toLowerCase().contains(state.trackSearchQuery!.toLowerCase()) ?? false) ||
+            (track.track?.artistNames.toLowerCase().contains(state.trackSearchQuery!.toLowerCase()) ?? false))
+        .toList();
+  }
+
   Future<SongItem?> spotifyTrackToSongItem(SpotifyPlaylistTrack playlistTrack) async {
     try {
       final SpotifyTrack track = playlistTrack.track!;
@@ -252,7 +265,42 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     }
   }
 
+  void unselectAll() {
+    emit(state.copyWith(selectedTracks: const []));
+  }
+
+  void selectAll() {
+    emit(state.copyWith(selectedTracks: state.playlistTracks));
+  }
+
+  void toggleTrackSelection(SpotifyPlaylistTrack track) {
+    if (!isSelected(track)) {
+      emit(state.copyWith(selectedTracks: List.from(state.selectedTracks)..add(track)));
+    } else {
+      emit(state.copyWith(selectedTracks: List.from(state.selectedTracks)..remove(track)));
+    }
+  }
+
+  bool isSelected(SpotifyPlaylistTrack track) {
+    return state.selectedTracks.where((el) => el.track?.id == track.track?.id).isNotEmpty;
+  }
+
+  void selectItems(List<SpotifyPlaylistTrack> tracks) {
+    emit(state.copyWith(selectedTracks: List.from([...state.selectedTracks, ...tracks])));
+  }
+
+  unselectItems(List<SpotifyPlaylistTrack> tracks) {
+    emit(state.copyWith(selectedTracks: List.from(state.selectedTracks.whereNotIn(tracks))));
+  }
+
   // Future<List<SongItem>> importSpotifyPlaylist(SpotifyPlaylist playlist, List<SpotifyPlaylistTrack> trackList) async {
 
   // }
+}
+
+extension WhereNotInExt<T> on Iterable<T> {
+  Iterable<T> whereNotIn(Iterable<T> reject) {
+    final rejectSet = reject.toSet();
+    return where((el) => !rejectSet.contains(el));
+  }
 }

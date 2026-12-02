@@ -11,11 +11,13 @@ import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
 import 'package:djsona_mobile/types/spotify_playlist_track.dart';
 import 'package:djsona_mobile/utils/image_utils.dart';
+import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:djsona_mobile/utils/theme_utils/elements_spacing_extension.dart';
 import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
 import 'package:djsona_mobile/view/shared_components/appbar_widget.dart';
 import 'package:djsona_mobile/view/shared_components/loading_widget.dart';
 import 'package:djsona_mobile/view/shared_components/network_img.dart';
+import 'package:djsona_mobile/view/shared_components/txt_field.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,6 +34,9 @@ class SpotifyPlaylistPage extends StatelessWidget {
 
   final AppStateCubit _appStateCubit = serviceLocator.get<AppStateCubit>();
 
+  static const double _textFieldIconsSize = 18;
+  static const double _textFieldHeight = 40;
+  static final TextEditingController _textController = TextEditingController();
   static const double _trackPictureSize = 48;
 
   @override
@@ -42,7 +47,9 @@ class SpotifyPlaylistPage extends StatelessWidget {
         buildWhen: (prev, curr) =>
             prev.playlistTracks != curr.playlistTracks ||
             prev.playlistTracksStatus != curr.playlistTracksStatus ||
-            prev.playlistTracksFor != curr.playlistTracksFor,
+            prev.playlistTracksFor != curr.playlistTracksFor ||
+            prev.trackSearchQuery != curr.trackSearchQuery ||
+            prev.selectedTracks != curr.selectedTracks,
         builder: _mapStateToWidget,
       ),
     );
@@ -217,42 +224,161 @@ class SpotifyPlaylistPage extends StatelessWidget {
         );
 
       default:
-        final tracks = state.playlistTracks;
-        if (tracks.isEmpty) {
+        if (state.playlistTracks.isEmpty) {
           return const Center(child: Text('This playlist is empty'));
         }
-        return BlocBuilder<AppStateCubit, AppState>(
-          bloc: _appStateCubit,
-          buildWhen: (previous, current) => previous.connectivityResult != current.connectivityResult,
-          builder: (context, state) => RefreshIndicator(
-            onRefresh: state.connectivityResult == ConnectivityResult.none ? Future.value : () => cubit.fetchAllPlaylistTracks(playlist.id),
-            child: Scrollbar(
-              controller: _scroll,
-              interactive: true,
-              thumbVisibility: true,
-              thickness: 8,
-              radius: const Radius.circular(4),
-              child: ListView.builder(
-                controller: _scroll,
-                itemCount: tracks.length + (status == PlaylistTracksStatus.partially_loaded ? 1 : 0),
-                itemBuilder: (context, i) => i < tracks.length
-                    ? _TrackTile(
-                        item: tracks[i],
-                        readOnly: state.connectivityResult == ConnectivityResult.none,
-                      )
-                    : const LoadingWidget(),
+
+        final tracks = cubit.getFilteredTracks();
+        return Column(
+          children: [
+            _getSearchField(context, state, status),
+            _getSelectAllRow(context, state, status != PlaylistTracksStatus.partially_loaded),
+            if (tracks.isNotEmpty && StringUtils.isNotEmpty(state.trackSearchQuery))
+              _getSelectSearchResults(context, state, status != PlaylistTracksStatus.partially_loaded),
+            BlocBuilder<AppStateCubit, AppState>(
+              bloc: _appStateCubit,
+              buildWhen: (previous, current) => previous.connectivityResult != current.connectivityResult,
+              builder: (context, appState) => Expanded(
+                child: RefreshIndicator(
+                  onRefresh: appState.connectivityResult == ConnectivityResult.none ? Future.value : () => cubit.fetchAllPlaylistTracks(playlist.id),
+                  child: Scrollbar(
+                    controller: _scroll,
+                    interactive: true,
+                    thumbVisibility: true,
+                    thickness: 8,
+                    radius: const Radius.circular(4),
+                    child: ListView.builder(
+                      controller: _scroll,
+                      itemCount: tracks.length + (status == PlaylistTracksStatus.partially_loaded ? 1 : 0),
+                      itemBuilder: (context, i) => i < tracks.length
+                          ? _TrackTile(
+                              item: tracks[i],
+                              readOnly: appState.connectivityResult == ConnectivityResult.none,
+                              isSelected: cubit.isSelected(tracks[i]),
+                            )
+                          : const LoadingWidget(),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
+          ].withVerticalElementsSpacing(8),
         );
     }
+  }
+
+  Widget _getSearchField(BuildContext context, SpotifyState state, PlaylistTracksStatus status) {
+    return Padding(
+      padding: StyleConstants.edgeInsetsTH8,
+      child: TxtFormField(
+        controller: _textController,
+        hintText: "By name or artist",
+        prefixIcon: const Icon(IconConstants.search, size: _textFieldIconsSize),
+        suffixIcon: _getTextFieldSuffixIcon(context, state),
+        borderRadius: StyleConstants.radius100,
+        borderColor: ColorConstants.spotifyGreen,
+        textFieldHeight: _textFieldHeight,
+        padding: StyleConstants.edgeInsetsH8,
+        onChanged: BlocProvider.of<SpotifyCubit>(context).onTrackSearchChanged,
+        borderWidth: 2,
+        textAndIconsSpacing: 4,
+        readOnly: status == PlaylistTracksStatus.partially_loaded,
+      ),
+    );
+  }
+
+  Widget _getSelectAllRow(
+    BuildContext context,
+    SpotifyState state,
+    bool enabled,
+  ) {
+    final SpotifyCubit cubit = BlocProvider.of<SpotifyCubit>(context);
+    final selectedCount = state.selectedTracks.length;
+    final tracks = state.playlistTracks;
+    final allSelected = tracks.isNotEmpty && selectedCount == tracks.length;
+
+    return Padding(
+      padding: StyleConstants.edgeInsetsH16,
+      child: Row(
+        children: [
+          Checkbox(
+            tristate: true,
+            // true = all, null = some (dash), false = none
+            value: allSelected ? true : (selectedCount == 0 ? false : null),
+            activeColor: ColorConstants.spotifyGreen,
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            onChanged: enabled ? (_) => allSelected ? cubit.unselectAll() : cubit.selectAll() : null,
+          ),
+          Text(
+            selectedCount == 0 ? 'Select all' : '$selectedCount selected',
+            style: Theme.of(context).textTheme.bodyLBold.copyWith(color: ColorConstants.spotifyBlack),
+          ),
+        ].withHorizontalElementsSpacing(12),
+      ),
+    );
+  }
+
+  Widget _getSelectSearchResults(
+    BuildContext context,
+    SpotifyState state,
+    bool enabled,
+  ) {
+    final SpotifyCubit cubit = BlocProvider.of<SpotifyCubit>(context);
+    final tracks = cubit.getFilteredTracks();
+    final selectedCount = state.selectedTracks.where((element) => tracks.contains(element)).length;
+    final allSelected = tracks.where((e) => !cubit.isSelected(e)).isEmpty;
+
+    return Padding(
+      padding: StyleConstants.edgeInsetsH16,
+      child: Row(
+        children: [
+          Checkbox(
+            tristate: true,
+            // true = all, null = some (dash), false = none
+            value: allSelected ? true : (selectedCount == 0 ? false : null),
+            activeColor: ColorConstants.spotifyGreen,
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            onChanged: enabled ? (_) => allSelected ? cubit.unselectItems(tracks) : cubit.selectItems(tracks) : null,
+          ),
+          Text(
+            'Select visible search results',
+            style: Theme.of(context).textTheme.bodyLBold.copyWith(color: ColorConstants.spotifyBlack),
+          ),
+        ].withHorizontalElementsSpacing(12),
+      ),
+    );
+  }
+
+  Widget _getTextFieldSuffixIcon(BuildContext context, SpotifyState state) {
+    return Material(
+      type: MaterialType.transparency,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.hardEdge,
+      child: SizedBox(
+        width: _textFieldIconsSize,
+        height: _textFieldIconsSize,
+        child: IconButton(
+          padding: EdgeInsets.zero,
+          onPressed: () {
+            _textController.clear();
+            FocusScope.of(context).unfocus();
+            BlocProvider.of<SpotifyCubit>(context).onTrackSearchChanged(StringUtils.emptyString);
+          },
+          icon: const Icon(IconConstants.close, size: _textFieldIconsSize),
+          splashColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4),
+        ),
+      ),
+    );
   }
 }
 
 class _TrackTile extends StatelessWidget {
-  const _TrackTile({required this.item, this.readOnly = false});
+  const _TrackTile({required this.item, this.readOnly = false, this.isSelected = false});
   final SpotifyPlaylistTrack item;
   final bool readOnly;
+  final bool isSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -264,44 +390,54 @@ class _TrackTile extends StatelessWidget {
       color: ColorConstants.spotifyBlack.withValues(alpha: 0.7),
     );
 
-    return Opacity(
-      opacity: unavailable ? 0.5 : 1,
-      child: Padding(
-        padding: StyleConstants.edgeInsetsH16V8,
-        child: Row(
-          children: [
-            _TrackCover(url: track.coverUrl),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    track.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyXLBold.copyWith(color: ColorConstants.spotifyBlack),
-                  ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      if (track.explicit) ...[
-                        const _ExplicitBadge(),
-                      ],
-                      Expanded(
-                        child: Text(
-                          track.isEpisode ? 'Episode' : track.artistNames,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: subtitleStyle,
-                        ),
-                      ),
-                    ].withHorizontalElementsSpacing(4),
-                  ),
-                ],
+    return InkWell(
+      onTap: () => BlocProvider.of<SpotifyCubit>(context).toggleTrackSelection(item),
+      child: Opacity(
+        opacity: unavailable ? 0.5 : 1,
+        child: Padding(
+          padding: StyleConstants.edgeInsetsH16V8,
+          child: Row(
+            children: [
+              Checkbox(
+                value: isSelected,
+                onChanged: (_) => BlocProvider.of<SpotifyCubit>(context).toggleTrackSelection(item),
+                activeColor: ColorConstants.spotifyGreen,
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-            ),
-            Text(track.durationLabel, style: subtitleStyle),
-          ].withHorizontalElementsSpacing(12),
+              _TrackCover(url: track.coverUrl),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      track.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyXLBold.copyWith(color: ColorConstants.spotifyBlack),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        if (track.explicit) ...[
+                          const _ExplicitBadge(),
+                        ],
+                        Expanded(
+                          child: Text(
+                            track.isEpisode ? 'Episode' : track.artistNames,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: subtitleStyle,
+                          ),
+                        ),
+                      ].withHorizontalElementsSpacing(4),
+                    ),
+                  ],
+                ),
+              ),
+              Text(track.durationLabel, style: subtitleStyle),
+            ].withHorizontalElementsSpacing(12),
+          ),
         ),
       ),
     );

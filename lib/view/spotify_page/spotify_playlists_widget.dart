@@ -38,7 +38,7 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
       buildWhen: (prev, curr) =>
           prev.playlists != curr.playlists ||
           prev.playlistsStatus != curr.playlistsStatus ||
-          prev.filters != curr.filters,
+          prev.playlistFilters != curr.playlistFilters,
       builder: _mapStateToWidget,
     );
   }
@@ -66,7 +66,7 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
       return const Center(child: CircularProgressIndicator());
     }
 
-    final List<SpotifyPlaylist> filteredPlaylists = state.filters.applyFilters(
+    final List<SpotifyPlaylist> filteredPlaylists = state.playlistFilters.applyFilters(
       state.playlists,
       state.userDetails!.id,
     );
@@ -162,12 +162,12 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
         FilterChipWidget(
           label: "Only mine",
           icon: IconConstants.user,
-          isSelected: state.filters.isMine,
+          isSelected: state.playlistFilters.isMine,
           onSelected: () => BlocProvider.of<SpotifyCubit>(context).onFiltersChanged(
-            filters: state.filters.copyWith(isMine: true),
+            filters: state.playlistFilters.copyWith(isMine: true),
           ),
           onDeselected: () => BlocProvider.of<SpotifyCubit>(context).onFiltersChanged(
-            filters: state.filters.copyWith(isMine: false),
+            filters: state.playlistFilters.copyWith(isMine: false),
           ),
           selectedColor: ColorConstants.spotifyGreen,
         ),
@@ -178,9 +178,9 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
   Widget _getSortChips(BuildContext context, SpotifyState state) {
     return SortButton<SpotifyPlaylistFiltersSortOption>(
       options: SpotifyPlaylistFiltersSortOption.values,
-      selected: state.filters.sortOption,
+      selected: state.playlistFilters.sortOption,
       onSelect: (option) => BlocProvider.of<SpotifyCubit>(context).onFiltersChanged(
-        filters: state.filters.copyWith(sortOption: option),
+        filters: state.playlistFilters.copyWith(sortOption: option),
       ),
       labelOf: (option) => option.label,
       iconOf: (option) => option.iconData,

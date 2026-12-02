@@ -66,7 +66,7 @@ class LandingPage extends StatelessWidget {
                     ],
                   ),
                 ),
-                AudioPlayerOpener(),
+                const AudioPlayerOpener(),
               ],
             ),
           );

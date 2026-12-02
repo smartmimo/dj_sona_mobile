@@ -220,13 +220,6 @@ class AudioPlayerWidget extends StatelessWidget {
         ? textTheme.bodyMBold.copyWith(color: ColorConstants.white)
         : textTheme.bodyLBold.copyWith(color: ColorConstants.white);
 
-    final double widthOffset = isMiniWidget ? _miniWidgetImageWidth - 8 : (28 + 8) * 2 + 32;
-    final TextPainter textPainter = TextPainter(
-      text: TextSpan(text: mediaItem.title, style: textStyle),
-      maxLines: 1,
-      textDirection: TextDirection.ltr,
-    )..layout(minWidth: 0, maxWidth: MediaQuery.of(context).size.width - widthOffset - 8);
-
     return Flexible(
         child: Marquee(
           textDirection: TextDirection.ltr,

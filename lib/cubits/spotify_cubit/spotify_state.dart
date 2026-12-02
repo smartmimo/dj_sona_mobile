@@ -15,10 +15,12 @@ class SpotifyState {
     this.accessToken,
     this.playlists = const [],
     this.playlistsStatus = PlaylistsStatus.loading,
-    this.filters = const SpotifyPlaylistFilters(),
+    this.playlistFilters = const SpotifyPlaylistFilters(),
     this.playlistTracksFor,
     this.playlistTracks = const [],
     this.playlistTracksStatus = PlaylistTracksStatus.loading,
+    this.trackSearchQuery,
+    this.selectedTracks = const [],
   });
 
   final bool isLoading;
@@ -27,11 +29,13 @@ class SpotifyState {
   final String? accessToken;
   final List<SpotifyPlaylist> playlists;
   final PlaylistsStatus playlistsStatus;
-  final SpotifyPlaylistFilters filters;
+  final SpotifyPlaylistFilters playlistFilters;
 
   final String? playlistTracksFor; // which playlist the tracks belong to
   final List<SpotifyPlaylistTrack> playlistTracks;
   final PlaylistTracksStatus playlistTracksStatus;
+  final String? trackSearchQuery;
+  final List<SpotifyPlaylistTrack> selectedTracks;
 
   SpotifyState copyWith({
     bool? isLoading,
@@ -40,10 +44,12 @@ class SpotifyState {
     String? accessToken,
     List<SpotifyPlaylist>? playlists,
     PlaylistsStatus? playlistsStatus,
-    SpotifyPlaylistFilters? filters,
+    SpotifyPlaylistFilters? playlistFilters,
     String? playlistTracksFor,
     List<SpotifyPlaylistTrack>? playlistTracks,
     PlaylistTracksStatus? playlistTracksStatus,
+    String? trackSearchQuery,
+    List<SpotifyPlaylistTrack>? selectedTracks,
   }) {
     return SpotifyState(
       isLoading: isLoading ?? this.isLoading,
@@ -52,10 +58,12 @@ class SpotifyState {
       accessToken: accessToken ?? this.accessToken,
       playlists: playlists ?? this.playlists,
       playlistsStatus: playlistsStatus ?? this.playlistsStatus,
-      filters: filters ?? this.filters,
+      playlistFilters: playlistFilters ?? this.playlistFilters,
       playlistTracksFor: playlistTracksFor ?? this.playlistTracksFor,
       playlistTracks: playlistTracks ?? this.playlistTracks,
       playlistTracksStatus: playlistTracksStatus ?? this.playlistTracksStatus,
+      trackSearchQuery: trackSearchQuery ?? this.trackSearchQuery,
+      selectedTracks: selectedTracks ?? this.selectedTracks,
     );
   }
 }
