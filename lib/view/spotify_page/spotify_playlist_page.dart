@@ -142,7 +142,7 @@ class SpotifyPlaylistPage extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
             Text(
-              "${playlist.totalTracks} songs${state.playlistTracksStatus == PlaylistTracksStatus.partially_loaded ? " (Loaded ${state.playlistTracks.length})" : ""}",
+              "${state.playlistTracksStatus == PlaylistTracksStatus.loaded ? state.playlistTracks.length : playlist.totalTracks} songs${state.playlistTracksStatus == PlaylistTracksStatus.partially_loaded ? " (Loaded ${state.playlistTracks.length})" : ""}",
               style: Theme.of(context).textTheme.bodyLBold.copyWith(color: ColorConstants.paleGrey01),
             ),
           ].withVerticalElementsSpacing(4),
@@ -175,7 +175,10 @@ class SpotifyPlaylistPage extends StatelessWidget {
             size: AppBarWidget.leadingSize / 1.6,
             color: ColorConstants.white,
           ),
-          onPressed: BlocProvider.of<SpotifyCubit>(context).logout,
+          onPressed: () {
+            BlocProvider.of<SpotifyCubit>(context).logout();
+            AutoRouter.of(context).pop();
+          },
           padding: EdgeInsets.zero,
           splashColor: Theme.of(context).colorScheme.secondary.withValues(alpha: 1),
           splashRadius: AppBarWidget.leadingSize / 2,
@@ -222,9 +225,7 @@ class SpotifyPlaylistPage extends StatelessWidget {
           bloc: _appStateCubit,
           buildWhen: (previous, current) => previous.connectivityResult != current.connectivityResult,
           builder: (context, state) => RefreshIndicator(
-            onRefresh: state.connectivityResult == ConnectivityResult.none
-                ? Future.value
-                : () => cubit.fetchAllPlaylistTracks(playlist.id),
+            onRefresh: state.connectivityResult == ConnectivityResult.none ? Future.value : () => cubit.fetchAllPlaylistTracks(playlist.id),
             child: Scrollbar(
               controller: _scroll,
               interactive: true,
@@ -343,10 +344,7 @@ class _ExplicitBadge extends StatelessWidget {
         alignment: AlignmentGeometry.center,
         child: Text(
           'E',
-          style: Theme.of(context)
-              .textTheme
-              .bodySBold
-              .copyWith(color: ImageUtils.lightenColor(Theme.of(context).colorScheme.secondary, 0.6)),
+          style: Theme.of(context).textTheme.bodySBold.copyWith(color: ImageUtils.lightenColor(Theme.of(context).colorScheme.secondary, 0.6)),
         ),
       ),
     );

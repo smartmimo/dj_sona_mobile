@@ -51,14 +51,14 @@ class NetworkImg extends StatelessWidget {
       height: height,
       errorWidget: (context, url, error) => _getDefaultImage(context),
       errorListener: (value) => {}, //prevent throw
-      progressIndicatorBuilder: (context, _, __) => SizedBox(
+      progressIndicatorBuilder: (context, _, downloadProgress) => SizedBox(
         width: width,
         height: height,
         child: Container(
           alignment: Alignment.center,
           width: _loadingWidgetSize,
           height: _loadingWidgetSize,
-          child: const LoadingWidget(),
+          child: LoadingWidget(value: downloadProgress.progress),
         ),
       ),
     );

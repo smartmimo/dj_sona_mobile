@@ -3,6 +3,7 @@ import 'package:djsona_mobile/constants/icon_constants.dart';
 import 'package:djsona_mobile/constants/style_constants.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
+import 'package:djsona_mobile/services/search_api_provider.dart';
 import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/services/spotify_api_provider.dart';
 import 'package:djsona_mobile/utils/image_utils.dart';
@@ -21,7 +22,7 @@ class SpotifyPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) => SpotifyCubit(serviceLocator.get<SpotifyApiProvider>())..init(),
+      create: (context) => SpotifyCubit(serviceLocator.get<SpotifyApiProvider>(), serviceLocator.get<SearchApiProvider>())..init(),
       child: BlocBuilder<SpotifyCubit, SpotifyState>(
         builder: _mapStateToWidget,
       ),

@@ -227,8 +227,7 @@ class AudioPlayerWidget extends StatelessWidget {
       textDirection: TextDirection.ltr,
     )..layout(minWidth: 0, maxWidth: MediaQuery.of(context).size.width - widthOffset - 8);
 
-    if (textPainter.didExceedMaxLines) {
-      return Flexible(
+    return Flexible(
         child: Marquee(
           textDirection: TextDirection.ltr,
           pauseAfterRound: const Duration(seconds: 2),
@@ -236,10 +235,7 @@ class AudioPlayerWidget extends StatelessWidget {
           style: textStyle,
           blankSpace: 40,
         ),
-      );
-    } else {
-      return Text(mediaItem.title, style: textStyle);
-    }
+    );
   }
 
   Widget _getProgressSection(BuildContext context, PlaybackState state, MediaItemWrapper mediaItem, bool isMiniWidget) {

@@ -1,6 +1,8 @@
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_playlist_filters.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
+import 'package:djsona_mobile/services/search_api_provider.dart';
 import 'package:djsona_mobile/services/spotify_api_provider.dart';
+import 'package:djsona_mobile/types/song_item.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
 import 'package:djsona_mobile/types/page.dart';
 import 'package:djsona_mobile/types/spotify_playlist_track.dart';
@@ -11,10 +13,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class SpotifyCubit extends Cubit<SpotifyState> {
-  SpotifyCubit(this._spotifyLoginApiProvider) : super(SpotifyState());
+  SpotifyCubit(this._spotifyLoginApiProvider, this._searchApiProvider) : super(SpotifyState());
 
   final FlutterAppAuth _appAuth = const FlutterAppAuth();
   final SpotifyApiProvider _spotifyLoginApiProvider;
+  final SearchApiProvider _searchApiProvider;
 
   static const String _SPOTIFY_CLIENT_ID = 'c385c98cfff24e4988e4ef79a1481e3d';
   static const AuthorizationServiceConfiguration _SPOTIFY_CONFIG = AuthorizationServiceConfiguration(
@@ -72,6 +75,7 @@ class SpotifyCubit extends Cubit<SpotifyState> {
           'user-read-email',
           'playlist-read-private',
           'user-modify-playback-state',
+          'user-library-read',
         ],
       ),
     );
@@ -128,7 +132,7 @@ class SpotifyCubit extends Cubit<SpotifyState> {
           externalUrls: SpotifyExternalUrls(spotify: "https://open.spotify.com/collection/tracks"),
           images: [],
           owner: null,
-          totalTracks: 0,
+          totalTracks: await _spotifyLoginApiProvider.getLikedTracksCount(state.accessToken!),
         )
       };
       var offset = 0;
@@ -200,11 +204,10 @@ class SpotifyCubit extends Cubit<SpotifyState> {
       ));
 
       // 2. Remaining offsets, computed from the fresh total.
+      final int limitPerPage = playlistId == "-1" ? SpotifyApiProvider.TRACK_LIMIT_LIKED_SONGS_PER_PAGE : SpotifyApiProvider.TRACK_LIMIT_PER_PAGE;
+
       final offsets = [
-        for (var o = SpotifyApiProvider.TRACK_LIMIT_PER_PAGE;
-            o < first.total;
-            o += SpotifyApiProvider.TRACK_LIMIT_PER_PAGE)
-          o,
+        for (var o = limitPerPage; o < first.total; o += limitPerPage) o,
       ];
 
       // 3. Fetch in bounded batches; Future.wait keeps results in order.
@@ -233,4 +236,23 @@ class SpotifyCubit extends Cubit<SpotifyState> {
       }
     }
   }
+
+  Future<SongItem?> spotifyTrackToSongItem(SpotifyPlaylistTrack playlistTrack) async {
+    try {
+      final SpotifyTrack track = playlistTrack.track!;
+      final String query = "${track.name} - ${track.artistNames}${StringUtils.isNotEmpty(track.album?.name) ? " ${track.album?.name}" : ""}";
+      final List<SongItem> results = await _searchApiProvider.searchByText(query);
+
+      // return results.reduce(
+      //   (best, b) => (b.duration - track.duration).abs() < (best.duration - track.duration).abs() ? b : best,
+      // );
+      return results.firstOrNull;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Future<List<SongItem>> importSpotifyPlaylist(SpotifyPlaylist playlist, List<SpotifyPlaylistTrack> trackList) async {
+
+  // }
 }

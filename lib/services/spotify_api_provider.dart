@@ -11,6 +11,7 @@ class SpotifyApiProvider {
   static const int PLAYLIST_LIMIT_PER_PAGE = 50;
 
   static const int TRACK_LIMIT_PER_PAGE = 100;
+  static const int TRACK_LIMIT_LIKED_SONGS_PER_PAGE = 50;
   Future<SpotifyUserDetails> loginToSpotify(String accessToken) async {
     final result = await _apiService.get("https://api.spotify.com/v1/me", headers: {
       "Authorization": "Bearer $accessToken",
@@ -36,15 +37,30 @@ class SpotifyApiProvider {
     String playlistId, {
     int offset = 0,
   }) async {
+    final String baseUrl = playlistId == "-1"
+        ? "https://api.spotify.com/v1/me/tracks"
+        : "https://api.spotify.com/v1/playlists/$playlistId/tracks";
+
     final result = await _apiService.get(
-      "https://api.spotify.com/v1/playlists/$playlistId/tracks"
-      "?limit=$TRACK_LIMIT_PER_PAGE"
-      "&offset=$offset"
-      "&market=from_token"
-      "&additional_types=track,episode",
+      baseUrl,
+      queryParameters: {
+        "limit": playlistId == "-1" ? TRACK_LIMIT_LIKED_SONGS_PER_PAGE : TRACK_LIMIT_PER_PAGE,
+        "offset": offset,
+        "market": "from_token",
+        "additional_types": "track,episode"
+      },
       headers: {"Authorization": "Bearer $accessToken"},
     );
 
     return Page.fromJson(result.data, SpotifyPlaylistTrack.fromJson);
+  }
+
+  Future<int> getLikedTracksCount(String accessToken) async {
+    final result = await _apiService.get(
+      "https://api.spotify.com/v1/me/tracks?limit=1",
+      headers: {"Authorization": "Bearer $accessToken"},
+    );
+
+    return result.data['total'] ?? 0;
   }
 }
