@@ -69,6 +69,15 @@ class LocalStorageManager {
     _writeFile("${dir.path}/${item.id}.json", item.toJson());
   }
 
+  void _addSongsToFolder({required List<SongItem> items, required String path}) {
+    final Directory dir = Directory("${_basePath.path}/$path");
+    if (!dir.existsSync()) dir.createSync();
+
+    for (final SongItem item in items) {
+      _writeFile("${dir.path}/${item.id}.json", item.toJson());
+    }
+  }
+
   void _removeSongFromFolder({
     required SongItem item,
     required String path,
@@ -116,6 +125,13 @@ class LocalStorageManager {
   void addToPlaylist({required String playlistName, required SongItem item}) {
     return _addSongToFolder(
       item: item,
+      path: "playlists/$playlistName",
+    );
+  }
+
+  void addBulkToPlaylist({required String playlistName, required List<SongItem> items}) {
+    return _addSongsToFolder(
+      items: items,
       path: "playlists/$playlistName",
     );
   }

@@ -7,6 +7,7 @@ class IconConstants {
   static const IconData next = IconData(0xE935, fontFamily: "icons-bs");
   static const IconData previous = IconData(0xE934, fontFamily: "icons-bs");
   static const IconData edit3 = IconData(0xE962, fontFamily: 'icons-bs');
+  static const IconData import = IconData(0xE96c, fontFamily: 'icons-bs');
   static const IconData check = IconData(0xE92E, fontFamily: 'icons-bs');
   static const IconData chevronRight = IconData(0xe931, fontFamily: 'icons-bs');
   static const IconData chevronLeft = IconData(0xe930, fontFamily: 'icons-bs');

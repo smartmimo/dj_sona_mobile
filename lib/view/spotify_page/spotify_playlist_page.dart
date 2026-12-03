@@ -8,6 +8,7 @@ import 'package:djsona_mobile/cubits/app_state_cubit/app_state_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
 import 'package:djsona_mobile/services/service_locator.dart';
+import 'package:djsona_mobile/types/song_item.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
 import 'package:djsona_mobile/types/spotify_playlist_track.dart';
 import 'package:djsona_mobile/utils/image_utils.dart';
@@ -15,9 +16,12 @@ import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:djsona_mobile/utils/theme_utils/elements_spacing_extension.dart';
 import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
 import 'package:djsona_mobile/view/shared_components/appbar_widget.dart';
+import 'package:djsona_mobile/view/shared_components/button_master.dart';
 import 'package:djsona_mobile/view/shared_components/loading_widget.dart';
 import 'package:djsona_mobile/view/shared_components/network_img.dart';
+import 'package:djsona_mobile/view/shared_components/popup_dialog_layout.dart';
 import 'package:djsona_mobile/view/shared_components/txt_field.dart';
+import 'package:djsona_mobile/view/spotify_page/spotify_import_dialog.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -232,7 +236,29 @@ class SpotifyPlaylistPage extends StatelessWidget {
         return Column(
           children: [
             _getSearchField(context, state, status),
-            _getSelectAllRow(context, state, status != PlaylistTracksStatus.partially_loaded),
+            Padding(
+              padding: StyleConstants.edgeInsetsH8,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _getSelectAllRow(context, state, status != PlaylistTracksStatus.partially_loaded),
+                  if (state.selectedTracks.isNotEmpty)
+                    SizedBox(
+                      width: 160,
+                      child: ButtonMaster(
+                        textStyle: Theme.of(context).textTheme.bodyMBold.copyWith(color: ColorConstants.white),
+                        prefixIcon: const Icon(
+                          IconConstants.import,
+                          color: ColorConstants.white,
+                        ),
+                        text: "Import selected",
+                        onPressed: () => _onImportPressed(context, state.selectedTracks, playlist),
+                        isSecondary: true,
+                      ),
+                    ),
+                ],
+              ),
+            ),
             if (tracks.isNotEmpty && StringUtils.isNotEmpty(state.trackSearchQuery))
               _getSelectSearchResults(context, state, status != PlaylistTracksStatus.partially_loaded),
             BlocBuilder<AppStateCubit, AppState>(
@@ -297,25 +323,22 @@ class SpotifyPlaylistPage extends StatelessWidget {
     final tracks = state.playlistTracks;
     final allSelected = tracks.isNotEmpty && selectedCount == tracks.length;
 
-    return Padding(
-      padding: StyleConstants.edgeInsetsH16,
-      child: Row(
-        children: [
-          Checkbox(
-            tristate: true,
-            // true = all, null = some (dash), false = none
-            value: allSelected ? true : (selectedCount == 0 ? false : null),
-            activeColor: ColorConstants.spotifyGreen,
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            onChanged: enabled ? (_) => allSelected ? cubit.unselectAll() : cubit.selectAll() : null,
-          ),
-          Text(
-            selectedCount == 0 ? 'Select all' : '$selectedCount selected',
-            style: Theme.of(context).textTheme.bodyLBold.copyWith(color: ColorConstants.spotifyBlack),
-          ),
-        ].withHorizontalElementsSpacing(12),
-      ),
+    return Row(
+      children: [
+        Checkbox(
+          tristate: true,
+          // true = all, null = some (dash), false = none
+          value: allSelected ? true : (selectedCount == 0 ? false : null),
+          activeColor: ColorConstants.spotifyGreen,
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          onChanged: enabled ? (_) => allSelected ? cubit.unselectAll() : cubit.selectAll() : null,
+        ),
+        Text(
+          selectedCount == 0 ? 'Select all' : '$selectedCount selected',
+          style: Theme.of(context).textTheme.bodyLBold.copyWith(color: ColorConstants.spotifyBlack),
+        ),
+      ].withHorizontalElementsSpacing(12),
     );
   }
 
@@ -372,6 +395,23 @@ class SpotifyPlaylistPage extends StatelessWidget {
       ),
     );
   }
+
+  void _onImportPressed(BuildContext context, List<SpotifyPlaylistTrack> selectedTracks, SpotifyPlaylist playlist) {
+    showDialog<List<SongItem>?>(
+      context: context,
+      builder: (_) => PopupDialogLayout(
+        title: Text("Import playlist to DJ sona", style: Theme.of(context).textTheme.bodyLBold.copyWith(color: ColorConstants.spotifyBlack)),
+        body: SpotifyImportDialog(
+          playlist: playlist,
+          tracks: selectedTracks,
+          importSpotifyPlaylist: BlocProvider.of<SpotifyCubit>(context).importSpotifyPlaylist,
+        ),
+      ),
+    ).then((songItems) {
+      if (songItems == null) return;
+      _appStateCubit.addItemsToPlaylist(playlistName: playlist.name, items: songItems);
+    });
+  }
 }
 
 class _TrackTile extends StatelessWidget {
@@ -395,7 +435,7 @@ class _TrackTile extends StatelessWidget {
       child: Opacity(
         opacity: unavailable ? 0.5 : 1,
         child: Padding(
-          padding: StyleConstants.edgeInsetsH16V8,
+          padding: StyleConstants.edgeInsets8,
           child: Row(
             children: [
               Checkbox(

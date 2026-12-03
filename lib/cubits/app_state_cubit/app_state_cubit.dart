@@ -20,8 +20,7 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
     ConnectivityResult connectivity,
   ) : super(AppState(connectivityResult: connectivity)) {
     Connectivity().onConnectivityChanged.listen((event) {
-      updateConnectivityResult(
-          event.firstWhere((element) => element != ConnectivityResult.none, orElse: () => ConnectivityResult.none));
+      updateConnectivityResult(event.firstWhere((element) => element != ConnectivityResult.none, orElse: () => ConnectivityResult.none));
     });
   }
 
@@ -82,6 +81,23 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
     ));
   }
 
+  addItemsToPlaylist({required String playlistName, required List<SongItem> items}) {
+    _localStorageManager.addBulkToPlaylist(playlistName: playlistName, items: items);
+    emit(state.copyWith(
+      playlistsAndLikedSongs: List<Playlist>.from(
+        state.playlistsAndLikedSongs.where((playlist) => playlist.name == playlistName).isNotEmpty
+            ? state.playlistsAndLikedSongs.map((playlist) {
+                if (playlist.name == playlistName) {
+                  return playlist.copyWith(songList: List<SongItem>.from([...items, ...playlist.songList]));
+                } else {
+                  return playlist;
+                }
+              })
+            : [Playlist(name: playlistName, creationDate: DateTime.now(), songList: items), ...state.playlistsAndLikedSongs],
+      ),
+    ));
+  }
+
   removeItemFromPlaylist({required String playlistName, required SongItem item}) {
     _localStorageManager.removeFromPlaylist(playlistName: playlistName, item: item);
     emit(state.copyWith(
@@ -120,15 +136,11 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
   }
 
   bool isSongIdLiked(String songId) {
-    final SongItem? likedSong = state
-        .getPlaylistByName(AppConstants.likedSongsPlaylistName)
-        ?.songList
-        .where((song) => song.id == songId)
-        .firstOrNull;
+    final SongItem? likedSong = state.getPlaylistByName(AppConstants.likedSongsPlaylistName)?.songList.where((song) => song.id == songId).firstOrNull;
     return likedSong != null;
   }
 
-  Playlist newPlaylist(String playlistName) {
+  Playlist newPlaylist(String playlistName, {List<SongItem> songList = const []}) {
     if (state.getPlaylistByName(playlistName) != null) throw PlaylistExistsError();
 
     _localStorageManager.newPlaylist(playlistName);
@@ -136,7 +148,7 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
     final Playlist addedPlaylist = Playlist(
       name: playlistName,
       creationDate: DateTime.now(),
-      songList: [],
+      songList: songList,
     );
 
     emit(

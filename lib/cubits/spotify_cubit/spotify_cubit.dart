@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'package:djsona_mobile/constants/app_constants.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_playlist_filters.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
 import 'package:djsona_mobile/services/search_api_provider.dart';
@@ -122,7 +125,7 @@ class SpotifyCubit extends Cubit<SpotifyState> {
       final all = <String, SpotifyPlaylist>{
         "-1": SpotifyPlaylist(
           id: "-1",
-          name: "Liked Songs",
+          name: AppConstants.likedSongsPlaylistName,
           description: "Your liked songs",
           isPublic: null,
           collaborative: false,
@@ -250,21 +253,6 @@ class SpotifyCubit extends Cubit<SpotifyState> {
         .toList();
   }
 
-  Future<SongItem?> spotifyTrackToSongItem(SpotifyPlaylistTrack playlistTrack) async {
-    try {
-      final SpotifyTrack track = playlistTrack.track!;
-      final String query = "${track.name} - ${track.artistNames}${StringUtils.isNotEmpty(track.album?.name) ? " ${track.album?.name}" : ""}";
-      final List<SongItem> results = await _searchApiProvider.searchByText(query);
-
-      // return results.reduce(
-      //   (best, b) => (b.duration - track.duration).abs() < (best.duration - track.duration).abs() ? b : best,
-      // );
-      return results.firstOrNull;
-    } catch (_) {
-      return null;
-    }
-  }
-
   void unselectAll() {
     emit(state.copyWith(selectedTracks: const []));
   }
@@ -293,9 +281,58 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     emit(state.copyWith(selectedTracks: List.from(state.selectedTracks.whereNotIn(tracks))));
   }
 
-  // Future<List<SongItem>> importSpotifyPlaylist(SpotifyPlaylist playlist, List<SpotifyPlaylistTrack> trackList) async {
+  Future<SongItem?> spotifyTrackToSongItem(SpotifyPlaylistTrack playlistTrack) async {
+    try {
+      final SpotifyTrack track = playlistTrack.track!;
+      final String query = "${track.name} - ${track.artistNames}${StringUtils.isNotEmpty(track.album?.name) ? " ${track.album?.name}" : ""}";
+      final List<SongItem> results = await _searchApiProvider.searchByText(query);
 
-  // }
+      return results.firstOrNull?.copyWith(spotifyId: () => track.id);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<SongItem>> importSpotifyPlaylist(
+    List<SpotifyPlaylistTrack> trackList, {
+    int concurrency = 8,
+    void Function(int done, int total)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    final total = trackList.length;
+    final results = List<SongItem?>.filled(total, null);
+    var next = 0;
+    var done = 0;
+
+    // One search per distinct track id, even for duplicates in the playlist.
+    // Storing the Future (not the result) also lets a duplicate that arrives
+    // while the first search is still running share that same request.
+    final cache = <String, Future<SongItem?>>{};
+
+    Future<SongItem?> resolve(SpotifyPlaylistTrack item) {
+      final id = item.track?.id;
+      if (id == null) return spotifyTrackToSongItem(item); // local files: no cache key
+      return cache.putIfAbsent(id, () => spotifyTrackToSongItem(item));
+    }
+
+    Future<void> worker() async {
+      while (true) {
+        if ((isCancelled?.call() ?? false) || isClosed) return;
+
+        final i = next++;
+        if (i >= total) return;
+
+        results[i] = await resolve(trackList[i]);
+
+        if (isCancelled?.call() ?? false) return;
+        onProgress?.call(++done, total);
+      }
+    }
+
+    await Future.wait(List.generate(min(concurrency, total), (_) => worker()));
+
+    return results.nonNulls.toList();
+  }
 }
 
 extension WhereNotInExt<T> on Iterable<T> {

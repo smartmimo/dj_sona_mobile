@@ -1,3 +1,4 @@
+import 'package:material_ui/material_ui.dart';
 import 'dart:math';
 
 import 'package:djsona_mobile/types/media_item_extras.dart';
@@ -12,6 +13,7 @@ class SongItem {
   final String? publishedTimeString;
   final String? viewsString;
   final String? thumbnailUrl;
+  final String? spotifyId;
 
   Duration get duration {
     final List<int> durationFragments = durationString!
@@ -29,14 +31,8 @@ class SongItem {
     }));
   }
 
-  const SongItem({
-    required this.id,
-    required this.title,
-    required this.durationString,
-    required this.publishedTimeString,
-    required this.viewsString,
-    required this.thumbnailUrl,
-  });
+  SongItem(
+      {required this.id, required this.title, this.durationString, this.publishedTimeString, this.viewsString, this.thumbnailUrl, this.spotifyId});
 
   factory SongItem.fromJson(Map<String, dynamic> json) {
     return SongItem(
@@ -85,5 +81,24 @@ class SongItem {
 
   bool isDownloaded(LocalStorageManager localStorageManager) {
     return localStorageManager.isSongDownloaded(id);
+  }
+
+  SongItem copyWith(
+      {String? id,
+      String? title,
+      ValueGetter<String?>? durationString,
+      ValueGetter<String?>? publishedTimeString,
+      ValueGetter<String?>? viewsString,
+      ValueGetter<String?>? thumbnailUrl,
+      ValueGetter<String?>? spotifyId}) {
+    return SongItem(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      durationString: durationString != null ? durationString() : this.durationString,
+      publishedTimeString: publishedTimeString != null ? publishedTimeString() : this.publishedTimeString,
+      viewsString: viewsString != null ? viewsString() : this.viewsString,
+      thumbnailUrl: thumbnailUrl != null ? thumbnailUrl() : this.thumbnailUrl,
+      spotifyId: spotifyId != null ? spotifyId() : this.spotifyId,
+    );
   }
 }

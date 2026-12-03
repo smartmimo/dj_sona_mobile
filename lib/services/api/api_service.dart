@@ -23,6 +23,7 @@ class ApiService {
     String path, {
     Map<String, dynamic>? queryParameters,
     Map<String, dynamic>? headers,
+    bool? skipInterceptor = false,
   }) {
     late final String urlString;
     if (Uri.tryParse(path)?.hasScheme == false) {
@@ -35,6 +36,9 @@ class ApiService {
       queryParameters: {...?queryParameters, "hl": "en"},
       options: Options(
         headers: headers,
+        extra: {
+          'skipInterceptor': skipInterceptor,
+        },
       ),
     );
   }
