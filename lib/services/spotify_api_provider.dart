@@ -1,9 +1,10 @@
 import 'package:djsona_mobile/services/api/api_service.dart';
 import 'package:djsona_mobile/types/page.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
-import 'package:djsona_mobile/types/spotify_playlist_track.dart';
+import 'package:djsona_mobile/types/spotify_track.dart';
 import 'package:djsona_mobile/types/spotify_user_details.dart';
 
+@Deprecated("spotify api no longer used, we force our way in now")
 class SpotifyApiProvider {
   final ApiService _apiService;
   const SpotifyApiProvider(this._apiService);
@@ -29,17 +30,15 @@ class SpotifyApiProvider {
       headers: {"Authorization": "Bearer $accessToken"},
     );
 
-    return Page.fromJson(result.data, SpotifyPlaylist.fromJson);
+    return Page.fromJson(result.data, (json) => SpotifyPlaylist.fromJson(json, 0));
   }
 
-  Future<Page<SpotifyPlaylistTrack>> getPlaylistTracks(
+  Future<Page<SpotifyTrack>> getPlaylistTracks(
     String accessToken,
     String playlistId, {
     int offset = 0,
   }) async {
-    final String baseUrl = playlistId == "-1"
-        ? "https://api.spotify.com/v1/me/tracks"
-        : "https://api.spotify.com/v1/playlists/$playlistId/tracks";
+    final String baseUrl = playlistId == "-1" ? "https://api.spotify.com/v1/me/tracks" : "https://api.spotify.com/v1/playlists/$playlistId/tracks";
 
     final result = await _apiService.get(
       baseUrl,
@@ -52,7 +51,7 @@ class SpotifyApiProvider {
       headers: {"Authorization": "Bearer $accessToken"},
     );
 
-    return Page.fromJson(result.data, SpotifyPlaylistTrack.fromJson);
+    return Page.fromJson(result.data, SpotifyTrack.fromJson);
   }
 
   Future<int> getLikedTracksCount(String accessToken) async {

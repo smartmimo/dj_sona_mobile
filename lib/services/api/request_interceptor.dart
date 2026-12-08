@@ -6,7 +6,11 @@ import 'package:djsona_mobile/services/service_locator.dart';
 class RequestInterceptor extends Interceptor {
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
-    serviceLocator.get<AppStateCubit>().handleNetworkError(err);
+    if (err.requestOptions.extra["skipInterceptor"] == true) {
+      handler.reject(err);
+    } else {
+      serviceLocator.get<AppStateCubit>().handleNetworkError(err);
+    }
   }
 
   Map<String, dynamic> getResponseBody(dynamic response) {

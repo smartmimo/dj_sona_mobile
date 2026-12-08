@@ -3,7 +3,8 @@ import 'package:djsona_mobile/constants/color_constants.dart';
 import 'package:djsona_mobile/constants/icon_constants.dart';
 import 'package:djsona_mobile/types/song_item.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
-import 'package:djsona_mobile/types/spotify_playlist_track.dart';
+import 'package:djsona_mobile/types/spotify_track.dart';
+import 'package:djsona_mobile/types/spotify_user_details.dart';
 import 'package:djsona_mobile/utils/theme_utils/elements_spacing_extension.dart';
 import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
 import 'package:djsona_mobile/view/shared_components/button_master.dart';
@@ -12,10 +13,10 @@ import 'package:material_ui/material_ui.dart';
 
 class SpotifyImportDialog extends StatefulWidget {
   final SpotifyPlaylist playlist;
-  final List<SpotifyPlaylistTrack> tracks;
+  final List<SpotifyTrack> tracks;
 
   final Future<List<SongItem>> Function(
-    List<SpotifyPlaylistTrack> trackList, {
+    List<SpotifyTrack> trackList, {
     int concurrency,
     void Function(int done, int total)? onProgress,
     bool Function()? isCancelled,
@@ -122,7 +123,7 @@ class _SpotifyImportDialogState extends State<SpotifyImportDialog> {
   // Same look as _LibraryTile: cover, title, "Playlist • owner".
   Widget _getPlaylistHeader(BuildContext context) {
     final theme = Theme.of(context);
-    final owner = widget.playlist.owner?.displayName ?? widget.playlist.owner?.id;
+    final SpotifyUserDetails? owner = widget.playlist.owner;
 
     return Row(
       children: [
@@ -149,7 +150,7 @@ class _SpotifyImportDialogState extends State<SpotifyImportDialog> {
                 style: theme.textTheme.bodyXLBold.copyWith(color: ColorConstants.spotifyBlack),
               ),
               Text(
-                owner == null ? 'Playlist' : 'Playlist • $owner',
+                owner == null ? 'Playlist' : 'Playlist • ${owner.displayName}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodyM.copyWith(

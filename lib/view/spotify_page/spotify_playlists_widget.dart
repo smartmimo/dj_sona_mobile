@@ -11,6 +11,7 @@ import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
 import 'package:djsona_mobile/router/app_router.dart';
 import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
+import 'package:djsona_mobile/types/spotify_user_details.dart';
 import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:djsona_mobile/utils/theme_utils/elements_spacing_extension.dart';
 import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
@@ -36,9 +37,7 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<SpotifyCubit, SpotifyState>(
       buildWhen: (prev, curr) =>
-          prev.playlists != curr.playlists ||
-          prev.playlistsStatus != curr.playlistsStatus ||
-          prev.playlistFilters != curr.playlistFilters,
+          prev.entities != curr.entities || prev.playlistsStatus != curr.playlistsStatus || prev.playlistFilters != curr.playlistFilters,
       builder: _mapStateToWidget,
     );
   }
@@ -52,10 +51,11 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Could not load playlists'),
+            const Text('Could not load entities'),
             const SizedBox(height: 12),
             FilledButton(
-              onPressed: cubit.loadPlaylists,
+              onPressed: () => AutoRouter.of(context).push(SpotifyLoginWebviewRoute(cubit: cubit)),
+              // onPressed: cubit.loadPlaylists,
               child: const Text('Retry'),
             ),
           ],
@@ -66,9 +66,9 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
       return const Center(child: CircularProgressIndicator());
     }
 
-    final List<SpotifyPlaylist> filteredPlaylists = state.playlistFilters.applyFilters(
-      state.playlists,
-      state.userDetails!.id,
+    final List<SpotifyEntry> filteredPlaylists = state.playlistFilters.applyFilters(
+      state.entities,
+      state.userDetails?.id ?? "",
     );
 
     return Column(
@@ -79,17 +79,22 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
             bloc: _appStateCubit,
             buildWhen: (previous, current) => previous.connectivityResult != current.connectivityResult,
             builder: (context, state) => RefreshIndicator(
+              // onRefresh: Future.value,
               onRefresh: state.connectivityResult == ConnectivityResult.none ? Future.value : cubit.loadPlaylists,
               child: ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
                 itemCount: filteredPlaylists.length,
                 itemBuilder: (context, i) {
-                  final SpotifyPlaylist p = filteredPlaylists[i];
+                  final SpotifyEntry p = filteredPlaylists[i];
                   return _LibraryTile(
                     leading: _PlaylistCover(playlist: p),
                     title: p.name,
                     subtitle: _subtitle(p),
-                    onTap: () => context.pushRoute(SpotifyPlaylistRoute(playlist: p, spotifyCubit: cubit)),
+                    onTap: () {
+                      if (p is SpotifyPlaylist) {
+                        context.pushRoute(SpotifyPlaylistRoute(playlist: p, spotifyCubit: cubit));
+                      }
+                    },
                     readOnly: state.connectivityResult == ConnectivityResult.none,
                   );
                 },
@@ -101,9 +106,14 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
     );
   }
 
-  String _subtitle(SpotifyPlaylist p) {
-    final owner = p.owner?.displayName ?? p.owner?.id;
-    return "${owner == null ? 'Playlist' : 'Playlist • $owner'} • ${p.totalTracks} ${StringUtils.pluralize('track', p.totalTracks)}";
+  String _subtitle(SpotifyEntry p) {
+    if (p is SpotifyPlaylist) {
+      final SpotifyUserDetails? owner = p.owner;
+      return StringUtils.isEmpty(owner?.displayName) ? 'Playlist' : 'Playlist • ${owner!.displayName}';
+    } else {
+      p as SpotifyFolder;
+      return "Folder • ${p.entries.length} ${StringUtils.pluralize('entry', p.entries.length)}";
+    }
   }
 
   Widget _getFilters(BuildContext context, SpotifyState state) {
@@ -265,28 +275,32 @@ class _CoverBox extends StatelessWidget {
 
 class _PlaylistCover extends StatelessWidget {
   const _PlaylistCover({required this.playlist});
-  final SpotifyPlaylist playlist;
+  final SpotifyEntry playlist;
 
   @override
   Widget build(BuildContext context) {
     if (playlist.id == "-1") {
       return const _LikedCover();
     }
-    if (playlist.images.isEmpty) {
-      return const _CoverBox(child: Icon(Icons.music_note));
+    if (playlist is SpotifyPlaylist) {
+      if ((playlist as SpotifyPlaylist).images.isEmpty) {
+        return const _CoverBox(child: Icon(IconConstants.playlist));
+      }
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: NetworkImg(
+          (playlist as SpotifyPlaylist).images.first.url,
+          width: SpotifyPlaylistsWidget._playlistCoverSize,
+          height: SpotifyPlaylistsWidget._playlistCoverSize,
+          fit: BoxFit.cover,
+          defaultImageIcon: IconConstants.playlist,
+          defaultImageIconColor: ColorConstants.white,
+          defaultImageIconBackgroundColor: ColorConstants.spotifyGreen,
+        ),
+      );
+    } else {
+      return const _CoverBox(child: Icon(Icons.folder));
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(4),
-      child: NetworkImg(
-        playlist.images.first.url,
-        width: SpotifyPlaylistsWidget._playlistCoverSize,
-        height: SpotifyPlaylistsWidget._playlistCoverSize,
-        fit: BoxFit.cover,
-        defaultImageIcon: IconConstants.playlist,
-        defaultImageIconColor: ColorConstants.white,
-        defaultImageIconBackgroundColor: ColorConstants.spotifyGreen,
-      ),
-    );
   }
 }
 

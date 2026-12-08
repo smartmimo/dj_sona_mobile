@@ -1,7 +1,7 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:djsona_mobile/services/downloader_api_provider.dart';
 import 'package:djsona_mobile/services/search_api_provider.dart';
-import 'package:djsona_mobile/services/spotify_api_provider.dart';
+import 'package:djsona_mobile/services/spotify_webview_api_provider.dart';
 import 'package:djsona_mobile/utils/local_storage_manager.dart';
 import 'package:get_it/get_it.dart';
 import 'package:djsona_mobile/cubits/app_state_cubit/app_state_cubit.dart';
@@ -23,8 +23,7 @@ Future<void> setupDependencies() async {
   serviceLocator.registerSingleton<AppStateCubit>(
     AppStateCubit(
       serviceLocator.get<LocalStorageManager>(),
-      (await Connectivity().checkConnectivity())
-          .firstWhere((element) => element != ConnectivityResult.none, orElse: () => ConnectivityResult.none),
+      (await Connectivity().checkConnectivity()).firstWhere((element) => element != ConnectivityResult.none, orElse: () => ConnectivityResult.none),
     )..init(),
   );
 
@@ -40,7 +39,10 @@ Future<void> setupDependencies() async {
       serviceLocator.get<LocalStorageManager>(),
     ),
   );
-  serviceLocator.registerSingleton<SpotifyApiProvider>(
-    SpotifyApiProvider(serviceLocator.get<ApiService>()),
+  // serviceLocator.registerSingleton<SpotifyApiProvider>(
+  //   SpotifyApiProvider(serviceLocator.get<ApiService>()),
+  // );
+  serviceLocator.registerSingleton<SpotifyWebviewApiProvider>(
+    SpotifyWebviewApiProvider(serviceLocator.get<ApiService>()),
   );
 }

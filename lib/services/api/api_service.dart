@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:dio/io.dart';
 import 'package:djsona_mobile/constants/app_constants.dart';
 import 'package:dio/dio.dart';
 import 'package:djsona_mobile/services/api/request_interceptor.dart';
@@ -9,10 +12,17 @@ class ApiService {
     return AppConstants.youtubeBasePath;
   }
 
-  static const Duration _connectTimeout = Duration(milliseconds: 10000);
-  static const Duration _receiveTimeout = Duration(milliseconds: 10000);
+  static const Duration _connectTimeout = Duration(milliseconds: 30000);
+  static const Duration _receiveTimeout = Duration(milliseconds: 30000);
 
-  final dio = Dio();
+  final dio = Dio()
+    ..httpClientAdapter = IOHttpClientAdapter(
+      createHttpClient: () {
+        return HttpClient()
+          ..maxConnectionsPerHost = 100
+          ..idleTimeout = const Duration(seconds: 30);
+      },
+    );
   void init() {
     dio.interceptors.add(RequestInterceptor());
     dio.options.connectTimeout = _connectTimeout;
@@ -47,12 +57,22 @@ class ApiService {
     String path, {
     Map<String, dynamic>? body,
     Map<String, dynamic>? headers,
+    bool? skipInterceptor = false,
   }) {
+    late final String urlString;
+    if (Uri.tryParse(path)?.hasScheme == false) {
+      urlString = "$basePath/$path";
+    } else {
+      urlString = path;
+    }
     return dio.post<T>(
-      "$basePath/$path",
+      urlString,
       data: body,
       options: Options(
         headers: headers,
+        extra: {
+          'skipInterceptor': skipInterceptor,
+        },
       ),
     );
   }

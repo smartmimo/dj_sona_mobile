@@ -89,6 +89,16 @@ class _$AppRouter extends RootStackRouter {
         child: const SpotifyPage(),
       );
     },
+    SpotifyLoginWebviewRoute.name: (routeData) {
+      final args = routeData.argsAs<SpotifyLoginWebviewRouteArgs>();
+      return MaterialPageX<dynamic>(
+        routeData: routeData,
+        child: SpotifyLoginWebview(
+          key: args.key,
+          cubit: args.cubit,
+        ),
+      );
+    },
     SpotifyPlaylistRoute.name: (routeData) {
       final args = routeData.argsAs<SpotifyPlaylistRouteArgs>();
       return MaterialPageX<dynamic>(
@@ -148,6 +158,11 @@ class _$AppRouter extends RootStackRouter {
                     RouteConfig(
                       SpotifyRoute.name,
                       path: '',
+                      parent: SpotifyTabRoute.name,
+                    ),
+                    RouteConfig(
+                      SpotifyLoginWebviewRoute.name,
+                      path: 'spotify-login-webview',
                       parent: SpotifyTabRoute.name,
                     ),
                     RouteConfig(
@@ -363,6 +378,41 @@ class SpotifyRoute extends PageRouteInfo<void> {
         );
 
   static const String name = 'SpotifyRoute';
+}
+
+/// generated route for
+/// [SpotifyLoginWebview]
+class SpotifyLoginWebviewRoute
+    extends PageRouteInfo<SpotifyLoginWebviewRouteArgs> {
+  SpotifyLoginWebviewRoute({
+    Key? key,
+    required SpotifyCubit cubit,
+  }) : super(
+          SpotifyLoginWebviewRoute.name,
+          path: 'spotify-login-webview',
+          args: SpotifyLoginWebviewRouteArgs(
+            key: key,
+            cubit: cubit,
+          ),
+        );
+
+  static const String name = 'SpotifyLoginWebviewRoute';
+}
+
+class SpotifyLoginWebviewRouteArgs {
+  const SpotifyLoginWebviewRouteArgs({
+    this.key,
+    required this.cubit,
+  });
+
+  final Key? key;
+
+  final SpotifyCubit cubit;
+
+  @override
+  String toString() {
+    return 'SpotifyLoginWebviewRouteArgs{key: $key, cubit: $cubit}';
+  }
 }
 
 /// generated route for

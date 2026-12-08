@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:djsona_mobile/constants/app_constants.dart';
@@ -5,30 +6,45 @@ import 'package:djsona_mobile/cubits/spotify_cubit/spotify_playlist_filters.dart
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
 import 'package:djsona_mobile/services/search_api_provider.dart';
 import 'package:djsona_mobile/services/spotify_api_provider.dart';
+import 'package:djsona_mobile/services/spotify_webview_api_provider.dart';
 import 'package:djsona_mobile/types/song_item.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
 import 'package:djsona_mobile/types/page.dart';
-import 'package:djsona_mobile/types/spotify_playlist_track.dart';
-import 'package:djsona_mobile/types/spotify_user_details.dart';
+import 'package:djsona_mobile/types/spotify_track.dart';
 import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class SpotifyCubit extends Cubit<SpotifyState> {
-  SpotifyCubit(this._spotifyLoginApiProvider, this._searchApiProvider) : super(SpotifyState());
+  SpotifyCubit(this._spotifyWebviewApiProvider, this._searchApiProvider) : super(SpotifyState());
 
-  final FlutterAppAuth _appAuth = const FlutterAppAuth();
-  final SpotifyApiProvider _spotifyLoginApiProvider;
   final SearchApiProvider _searchApiProvider;
 
-  static const String _SPOTIFY_CLIENT_ID = 'c385c98cfff24e4988e4ef79a1481e3d';
+  static const String _SPOTIFY_HEADERS_KEY = 'spotify_headers';
+  static const String _SPOTIFY_REQUEST_URL_KEY = 'spotify_request_url';
+
+  @Deprecated("spotify api no longer used, we force our way in now")
   static const AuthorizationServiceConfiguration _SPOTIFY_CONFIG = AuthorizationServiceConfiguration(
     authorizationEndpoint: 'https://accounts.spotify.com/authorize',
     tokenEndpoint: 'https://accounts.spotify.com/api/token',
   );
+
+  @Deprecated("spotify api no longer used, we force our way in now")
+  final FlutterAppAuth _appAuth = const FlutterAppAuth();
+
+  @Deprecated("spotify api no longer used, we force our way in now")
+  late final SpotifyApiProvider _spotifyLoginApiProvider;
+
+  final SpotifyWebviewApiProvider _spotifyWebviewApiProvider;
+
+  @Deprecated("spotify api no longer used, we force our way in now")
   static const String _SPOTIFY_REFRESH_TOKEN_KEY = 'spotify_refresh_token';
 
+  @Deprecated("spotify api no longer used, we force our way in now")
+  static const String _SPOTIFY_CLIENT_ID = 'c385c98cfff24e4988e4ef79a1481e3d';
+
+  @Deprecated("spotify api no longer used, we force our way in now")
   void init() async {
     const FlutterSecureStorage secureStorage = FlutterSecureStorage();
     emit(state.copyWith(isLoading: true));
@@ -61,12 +77,49 @@ class SpotifyCubit extends Cubit<SpotifyState> {
         userDetails: await _spotifyLoginApiProvider.loginToSpotify(accessToken!),
         accessToken: accessToken,
       ));
+      // loadPlaylists();
+    } on Exception {
+      emit(state.copyWith(isLoading: false));
+    }
+  }
+
+  Future<void> saveWebViewAuth({required Map<String, dynamic> headers, required String requestPath}) {
+    const FlutterSecureStorage secureStorage = FlutterSecureStorage();
+
+    return Future.wait([
+      secureStorage.write(key: _SPOTIFY_HEADERS_KEY, value: jsonEncode(headers)),
+      secureStorage.write(key: _SPOTIFY_REQUEST_URL_KEY, value: requestPath),
+    ]);
+  }
+
+  Future<void> onLoginSuccess() async {
+    const FlutterSecureStorage secureStorage = FlutterSecureStorage();
+    final String? headers = await secureStorage.read(key: _SPOTIFY_HEADERS_KEY);
+    final String? requestPath = await secureStorage.read(key: _SPOTIFY_REQUEST_URL_KEY);
+
+    if (StringUtils.isEmpty(headers) || StringUtils.isEmpty(requestPath)) {
+      emit(state.copyWith(isLoading: false));
+      return;
+    }
+    _spotifyWebviewApiProvider.refreshHeadersAndPath(headers: jsonDecode(headers!), requestPath: requestPath!);
+    emit(state.copyWith(isLoading: true));
+    try {
+      emit(state.copyWith(
+        isLoading: false,
+        isLoggedIn: true,
+        userDetails: await _spotifyWebviewApiProvider.getCurrentUser(),
+      ));
       loadPlaylists();
     } on Exception {
       emit(state.copyWith(isLoading: false));
     }
   }
 
+  Future<void> loadPlaylists() async {
+    emit(state.copyWith(entities: await _spotifyWebviewApiProvider.getData(), playlistsStatus: PlaylistsStatus.loaded));
+  }
+
+  @Deprecated("spotify api no longer used, we force our way in now")
   Future<AuthorizationTokenResponse?> _loginToSpotify() {
     return _appAuth.authorizeAndExchangeCode(
       AuthorizationTokenRequest(
@@ -84,6 +137,7 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     );
   }
 
+  @Deprecated("spotify api no longer used, we force our way in now")
   Future<TokenResponse> _refreshSpotifyToken(String savedRefreshToken) async {
     return _appAuth.token(TokenRequest(
       _SPOTIFY_CLIENT_ID,
@@ -99,6 +153,7 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     emit(state.copyWith(isLoggedIn: false, userDetails: null, accessToken: null));
   }
 
+  @Deprecated("spotify api no longer used, we force our way in now")
   Future<Page<SpotifyPlaylist>> _getUserPlaylistPage({offset = 0}) async {
     final Page<SpotifyPlaylist> playlistsPage = await _spotifyLoginApiProvider.getUserPlaylists(
       state.accessToken!,
@@ -109,13 +164,14 @@ class SpotifyCubit extends Cubit<SpotifyState> {
 
   bool _fetchingPlaylists = false;
 
-  /// Loads every page of the user's playlists into state.
+  /// Loads every page of the user's entities into state.
   /// Safe to call again as a refresh: the old list stays visible until the new one arrives.
-  Future<void> loadPlaylists() async {
+  @Deprecated("spotify api no longer used, we force our way in now")
+  Future<void> loadPlaylists_() async {
     if (_fetchingPlaylists) return;
     _fetchingPlaylists = true;
 
-    if (state.playlists.isEmpty) {
+    if (state.entities.isEmpty) {
       emit(state.copyWith(playlistsStatus: PlaylistsStatus.loading));
     }
 
@@ -125,17 +181,11 @@ class SpotifyCubit extends Cubit<SpotifyState> {
       final all = <String, SpotifyPlaylist>{
         "-1": SpotifyPlaylist(
           id: "-1",
+          entryIndex: 0,
           name: AppConstants.likedSongsPlaylistName,
-          description: "Your liked songs",
-          isPublic: null,
-          collaborative: false,
-          snapshotId: null,
-          uri: "spotify:collection:songs",
-          href: "https://api.spotify.com/v1/me/tracks",
-          externalUrls: SpotifyExternalUrls(spotify: "https://open.spotify.com/collection/tracks"),
           images: [],
           owner: null,
-          totalTracks: await _spotifyLoginApiProvider.getLikedTracksCount(state.accessToken!),
+          addedAt: DateTime(1970),
         )
       };
       var offset = 0;
@@ -151,13 +201,13 @@ class SpotifyCubit extends Cubit<SpotifyState> {
 
       if (isClosed) return;
       emit(state.copyWith(
-        playlists: all.values.toList()..sort((a, b) => b.totalTracks.compareTo(a.totalTracks)),
+        entities: all.values.toList()..sort((a, b) => b.totalTracks.compareTo(a.totalTracks)),
         playlistsStatus: PlaylistsStatus.loaded,
       ));
     } catch (_) {
       if (isClosed) return;
       // On a failed refresh, keep showing the old list rather than an error screen.
-      if (state.playlists.isEmpty) {
+      if (state.entities.isEmpty) {
         emit(state.copyWith(playlistsStatus: PlaylistsStatus.failure));
       }
     } finally {
@@ -173,6 +223,7 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     emit(state.copyWith(playlistFilters: filters));
   }
 
+  @Deprecated("spotify api no longer used, we force our way in now")
   Future<void> fetchAllPlaylistTracks(String playlistId) async {
     // Already loaded or loading this playlist, e.g. the page was rebuilt.
     if (state.playlistTracksFor == playlistId && (state.playlistTracksStatus == PlaylistTracksStatus.loading)) {
@@ -197,12 +248,12 @@ class SpotifyCubit extends Cubit<SpotifyState> {
         offset: 0,
       );
 
-      final all = <SpotifyPlaylistTrack>[...first.items];
+      final all = <SpotifyTrack>[...first.items];
 
       // Show something right away.
       if (isClosed || state.playlistTracksFor != playlistId) return;
       emit(state.copyWith(
-        playlistTracks: all.where((t) => t.track != null).toList(),
+        playlistTracks: all,
         playlistTracksStatus: PlaylistTracksStatus.partially_loaded,
       ));
 
@@ -227,7 +278,7 @@ class SpotifyCubit extends Cubit<SpotifyState> {
 
         if (isClosed || state.playlistTracksFor != playlistId) return;
         emit(state.copyWith(
-          playlistTracks: all.where((t) => t.track != null).toList(),
+          playlistTracks: all,
         ));
       }
       emit(state.copyWith(playlistTracksStatus: PlaylistTracksStatus.loaded));
@@ -244,12 +295,12 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     emit(state.copyWith(trackSearchQuery: value));
   }
 
-  List<SpotifyPlaylistTrack> getFilteredTracks() {
+  List<SpotifyTrack> getFilteredTracks() {
     if (StringUtils.isEmpty(state.trackSearchQuery)) return state.playlistTracks;
     return state.playlistTracks
         .where((track) =>
-            (track.track?.name.toLowerCase().contains(state.trackSearchQuery!.toLowerCase()) ?? false) ||
-            (track.track?.artistNames.toLowerCase().contains(state.trackSearchQuery!.toLowerCase()) ?? false))
+            (track.name.toLowerCase().contains(state.trackSearchQuery!.toLowerCase())) ||
+            (track.artistNames.toLowerCase().contains(state.trackSearchQuery!.toLowerCase())))
         .toList();
   }
 
@@ -261,7 +312,7 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     emit(state.copyWith(selectedTracks: state.playlistTracks));
   }
 
-  void toggleTrackSelection(SpotifyPlaylistTrack track) {
+  void toggleTrackSelection(SpotifyTrack track) {
     if (!isSelected(track)) {
       emit(state.copyWith(selectedTracks: List.from(state.selectedTracks)..add(track)));
     } else {
@@ -269,21 +320,21 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     }
   }
 
-  bool isSelected(SpotifyPlaylistTrack track) {
-    return state.selectedTracks.where((el) => el.track?.id == track.track?.id).isNotEmpty;
+  bool isSelected(SpotifyTrack track) {
+    return state.selectedTracks.where((el) => el.id == track.id).isNotEmpty;
   }
 
-  void selectItems(List<SpotifyPlaylistTrack> tracks) {
+  void selectItems(List<SpotifyTrack> tracks) {
     emit(state.copyWith(selectedTracks: List.from([...state.selectedTracks, ...tracks])));
   }
 
-  unselectItems(List<SpotifyPlaylistTrack> tracks) {
+  unselectItems(List<SpotifyTrack> tracks) {
     emit(state.copyWith(selectedTracks: List.from(state.selectedTracks.whereNotIn(tracks))));
   }
 
-  Future<SongItem?> spotifyTrackToSongItem(SpotifyPlaylistTrack playlistTrack) async {
+  Future<SongItem?> spotifyTrackToSongItem(SpotifyTrack playlistTrack) async {
     try {
-      final SpotifyTrack track = playlistTrack.track!;
+      final SpotifyTrack track = playlistTrack;
       final String query = "${track.name} - ${track.artistNames}${StringUtils.isNotEmpty(track.album?.name) ? " ${track.album?.name}" : ""}";
       final List<SongItem> results = await _searchApiProvider.searchByText(query);
 
@@ -294,7 +345,7 @@ class SpotifyCubit extends Cubit<SpotifyState> {
   }
 
   Future<List<SongItem>> importSpotifyPlaylist(
-    List<SpotifyPlaylistTrack> trackList, {
+    List<SpotifyTrack> trackList, {
     int concurrency = 8,
     void Function(int done, int total)? onProgress,
     bool Function()? isCancelled,
@@ -309,8 +360,8 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     // while the first search is still running share that same request.
     final cache = <String, Future<SongItem?>>{};
 
-    Future<SongItem?> resolve(SpotifyPlaylistTrack item) {
-      final id = item.track?.id;
+    Future<SongItem?> resolve(SpotifyTrack item) {
+      final id = item.id;
       if (id == null) return spotifyTrackToSongItem(item); // local files: no cache key
       return cache.putIfAbsent(id, () => spotifyTrackToSongItem(item));
     }

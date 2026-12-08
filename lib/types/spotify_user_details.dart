@@ -24,29 +24,15 @@ enum SpotifyProduct {
 class SpotifyUserDetails {
   final String id;
   final String? displayName;
+  final String? socialHandle;
   final String? email;
-  final String? country;
-  final SpotifyProduct product; // "premium", "free", "open"
-  final String type;
-  final String uri;
-  final String href;
-  final SpotifyExternalUrls externalUrls;
-  final SpotifyFollowers followers;
-  final SpotifyExplicitContent? explicitContent;
   final List<SpotifyImage> images;
 
   SpotifyUserDetails({
     required this.id,
     this.displayName,
+    this.socialHandle,
     this.email,
-    this.country,
-    this.product = SpotifyProduct.unknown,
-    required this.type,
-    required this.uri,
-    required this.href,
-    required this.externalUrls,
-    required this.followers,
-    this.explicitContent,
     this.images = const [],
   });
 
@@ -54,19 +40,9 @@ class SpotifyUserDetails {
     return SpotifyUserDetails(
       id: json['id'],
       displayName: json['display_name'],
+      socialHandle: json['social_handle'],
       email: json['email'],
-      country: json['country'],
-      product: SpotifyProduct.fromString(json['product']),
-      type: json['type'],
-      uri: json['uri'],
-      href: json['href'],
-      externalUrls: SpotifyExternalUrls.fromJson(json['external_urls'] ?? {}),
-      followers: SpotifyFollowers.fromJson(json['followers'] ?? {}),
-      explicitContent:
-          json['explicit_content'] != null ? SpotifyExplicitContent.fromJson(json['explicit_content']) : null,
-      images: (json['images'] as List<dynamic>? ?? [])
-          .map((e) => SpotifyImage.fromJson(e as Map<String, dynamic>))
-          .toList(),
+      images: (json['images'] as List<dynamic>? ?? []).map((e) => SpotifyImage.fromJson(e as Map<String, dynamic>)).toList(),
     );
   }
 
@@ -75,14 +51,6 @@ class SpotifyUserDetails {
       "id": id,
       "display_name": displayName,
       "email": email,
-      "country": country,
-      "product": product.toJson(),
-      "type": type,
-      "uri": uri,
-      "href": href,
-      "external_urls": externalUrls.toJson(),
-      "followers": followers.toJson(),
-      "explicit_content": explicitContent?.toJson(),
       "images": images.map((e) => e.toJson()).toList(),
     };
   }
@@ -91,43 +59,15 @@ class SpotifyUserDetails {
     String? id,
     String? displayName,
     String? email,
-    String? country,
-    SpotifyProduct? product,
-    String? type,
-    String? uri,
-    String? href,
-    SpotifyExternalUrls? externalUrls,
-    SpotifyFollowers? followers,
-    SpotifyExplicitContent? explicitContent,
     List<SpotifyImage>? images,
   }) {
     return SpotifyUserDetails(
       id: id ?? this.id,
       displayName: displayName ?? this.displayName,
       email: email ?? this.email,
-      country: country ?? this.country,
-      product: product ?? this.product,
-      type: type ?? this.type,
-      uri: uri ?? this.uri,
-      href: href ?? this.href,
-      externalUrls: externalUrls ?? this.externalUrls,
-      followers: followers ?? this.followers,
-      explicitContent: explicitContent ?? this.explicitContent,
       images: images ?? this.images,
     );
   }
-
-  bool get isPremium => product == SpotifyProduct.premium;
-}
-
-class SpotifyExternalUrls {
-  final String? spotify;
-
-  SpotifyExternalUrls({this.spotify});
-
-  factory SpotifyExternalUrls.fromJson(Map<String, dynamic> json) => SpotifyExternalUrls(spotify: json['spotify']);
-
-  Map<String, dynamic> toJson() => {"spotify": spotify};
 }
 
 class SpotifyFollowers {
@@ -136,8 +76,7 @@ class SpotifyFollowers {
 
   SpotifyFollowers({this.href, this.total = 0});
 
-  factory SpotifyFollowers.fromJson(Map<String, dynamic> json) =>
-      SpotifyFollowers(href: json['href'], total: json['total'] ?? 0);
+  factory SpotifyFollowers.fromJson(Map<String, dynamic> json) => SpotifyFollowers(href: json['href'], total: json['total'] ?? 0);
 
   Map<String, dynamic> toJson() => {"href": href, "total": total};
 }

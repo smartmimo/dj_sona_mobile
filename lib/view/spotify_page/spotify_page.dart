@@ -1,12 +1,15 @@
+import 'package:auto_route/auto_route.dart';
 import 'package:djsona_mobile/constants/color_constants.dart';
 import 'package:djsona_mobile/constants/icon_constants.dart';
 import 'package:djsona_mobile/constants/style_constants.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
+import 'package:djsona_mobile/router/app_router.dart';
 import 'package:djsona_mobile/services/search_api_provider.dart';
 import 'package:djsona_mobile/services/service_locator.dart';
-import 'package:djsona_mobile/services/spotify_api_provider.dart';
+import 'package:djsona_mobile/services/spotify_webview_api_provider.dart';
 import 'package:djsona_mobile/utils/image_utils.dart';
+import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:djsona_mobile/utils/theme_utils/elements_spacing_extension.dart';
 import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
 import 'package:djsona_mobile/view/shared_components/appbar_widget.dart';
@@ -22,7 +25,8 @@ class SpotifyPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) => SpotifyCubit(serviceLocator.get<SpotifyApiProvider>(), serviceLocator.get<SearchApiProvider>())..init(),
+      create: (context) => SpotifyCubit(serviceLocator.get<SpotifyWebviewApiProvider>(), serviceLocator.get<SearchApiProvider>())..onLoginSuccess(),
+      // create: (context) => SpotifyCubit(serviceLocator.get<SpotifyApiProvider>(), serviceLocator.get<SearchApiProvider>())..init(),
       child: BlocBuilder<SpotifyCubit, SpotifyState>(
         builder: _mapStateToWidget,
       ),
@@ -69,7 +73,7 @@ class SpotifyPage extends StatelessWidget {
             child: ClipRRect(
               borderRadius: StyleConstants.radius100,
               child: NetworkImg(
-                state.userDetails!.images.firstOrNull?.url,
+                state.userDetails?.images.firstOrNull?.url,
                 width: AppBarWidget.leadingSize,
                 height: AppBarWidget.leadingSize,
                 fit: BoxFit.cover,
@@ -84,19 +88,26 @@ class SpotifyPage extends StatelessWidget {
 
   Widget _getAppBarTitles(BuildContext context, SpotifyState state) {
     if (state.isLoggedIn) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            state.userDetails!.displayName ?? "",
-            style: Theme.of(context).textTheme.bodyXLBold.copyWith(color: ColorConstants.white),
-          ),
-          Text(
-            state.userDetails!.email ?? "",
-            style: Theme.of(context).textTheme.bodyLBold.copyWith(color: ColorConstants.paleGrey01),
-          ),
-        ].withVerticalElementsSpacing(4),
-      );
+      if (StringUtils.isNotEmpty(state.userDetails?.socialHandle)) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              state.userDetails?.displayName ?? "",
+              style: Theme.of(context).textTheme.bodyXLBold.copyWith(color: ColorConstants.white),
+            ),
+            Text(
+              state.userDetails!.socialHandle!,
+              style: Theme.of(context).textTheme.bodyLBold.copyWith(color: ColorConstants.paleGrey01),
+            ),
+          ].withVerticalElementsSpacing(4),
+        );
+      } else {
+        return Text(
+          state.userDetails?.displayName ?? "",
+          style: Theme.of(context).textTheme.bodyXLBold.copyWith(color: ColorConstants.white),
+        );
+      }
     } else {
       return Text(
         "Spotify",
@@ -153,7 +164,8 @@ class SpotifyPage extends StatelessWidget {
               filledColor: ColorConstants.spotifyGreen,
               text: "Login to Spotify",
               prefixIcon: const Icon(IconConstants.spotifyFilled, color: ColorConstants.white, size: 24),
-              onPressed: context.read<SpotifyCubit>().init,
+              onPressed: () => AutoRouter.of(context).push(SpotifyLoginWebviewRoute(cubit: context.read<SpotifyCubit>())),
+              // onPressed: context.read<SpotifyCubit>().init,
               isLoading: state.isLoading,
             ),
           ].withVerticalElementsSpacing(16),

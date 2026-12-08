@@ -135,7 +135,13 @@ abstract class StringUtils {
     }
   }
 
-  static String pluralize(String s, int totalTracks) {
-    return totalTracks != 1 ? '${s}s' : s;
+  static String pluralize(String str, int num) {
+    if (num == 1) return str;
+
+    if (str.endsWith('y') && str.length > 1 && !'aeiou'.contains(str[str.length - 2].toLowerCase())) {
+      return '${str.substring(0, str.length - 1)}ies';
+    }
+
+    return '${str}s';
   }
 }

@@ -5,7 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 enum SpotifyPlaylistFiltersSortOption {
   byOwner(IconConstants.users),
-  byTrackCount(IconConstants.tracks),
+  mostActive(IconConstants.heart),
+  byDate(IconConstants.clock),
   alphabetical(Icons.sort_by_alpha);
 
   final IconData iconData;
@@ -18,12 +19,14 @@ enum SpotifyPlaylistFiltersSortOption {
       )
       .toLowerCase());
 
-  int Function(SpotifyPlaylist, SpotifyPlaylist) get sortFunction => (SpotifyPlaylist a, SpotifyPlaylist b) {
+  int Function(SpotifyEntry, SpotifyEntry) get sortFunction => (SpotifyEntry a, SpotifyEntry b) {
         switch (this) {
           case SpotifyPlaylistFiltersSortOption.byOwner:
-            return a.owner?.id.compareTo(b.owner?.id ?? '') ?? 0;
-          case SpotifyPlaylistFiltersSortOption.byTrackCount:
-            return b.totalTracks.compareTo(a.totalTracks);
+            return a is SpotifyPlaylist && b is SpotifyPlaylist ? ((a.owner!.displayName!).compareTo(b.owner!.displayName!)) : -1;
+          case SpotifyPlaylistFiltersSortOption.mostActive:
+            return a.entryIndex.compareTo(b.entryIndex);
+          case SpotifyPlaylistFiltersSortOption.byDate:
+            return b.addedAt.compareTo(a.addedAt);
           case SpotifyPlaylistFiltersSortOption.alphabetical:
             return a.name.compareTo(b.name);
         }
@@ -43,7 +46,7 @@ class SpotifyPlaylistFilters {
   const SpotifyPlaylistFilters({
     this.isMine = false,
     this.searchQuery,
-    this.sortOption = SpotifyPlaylistFiltersSortOption.byTrackCount,
+    this.sortOption = SpotifyPlaylistFiltersSortOption.mostActive,
   });
 
   SpotifyPlaylistFilters copyWith({
@@ -58,22 +61,21 @@ class SpotifyPlaylistFilters {
     );
   }
 
-  List<SpotifyPlaylist> applyFilters(List<SpotifyPlaylist> playlists, String currentUserId) {
-    List<SpotifyPlaylist> filteredPlaylists = playlists;
+  List<SpotifyEntry> applyFilters(List<SpotifyEntry> playlists, String currentUserId) {
+    List<SpotifyEntry> filteredPlaylists = playlists;
 
     //Only filter by search if available
     if (StringUtils.isNotEmpty(searchQuery)) {
-      filteredPlaylists = filteredPlaylists
-          .where((playlist) => playlist.name.toLowerCase().contains(searchQuery!.toLowerCase()))
-          .toList();
+      filteredPlaylists = filteredPlaylists.where((playlist) => playlist.name.toLowerCase().contains(searchQuery!.toLowerCase())).toList();
     } else {
       //Filter by rest
       if (isMine) {
-        filteredPlaylists = filteredPlaylists.where((playlist) => playlist.owner?.id == currentUserId).toList();
+        filteredPlaylists =
+            filteredPlaylists.where((playlist) => playlist is SpotifyFolder || (playlist as SpotifyPlaylist).owner!.id == currentUserId).toList();
       }
     }
 
-    final SpotifyPlaylist? likedSongsPlaylist = filteredPlaylists.firstWhereOrNull((playlist) => playlist.id == "-1");
+    final SpotifyEntry? likedSongsPlaylist = filteredPlaylists.firstWhereOrNull((playlist) => playlist.id == "-1");
 
     if (likedSongsPlaylist != null) {
       filteredPlaylists.removeWhere((playlist) => playlist.id == "-1");

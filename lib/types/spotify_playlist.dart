@@ -1,116 +1,103 @@
+import 'package:djsona_mobile/types/spotify_track.dart';
 import 'package:djsona_mobile/types/spotify_user_details.dart';
 
-class SpotifyPlaylistOwner {
-  final String id;
-  final String? displayName;
-  final String? uri;
-
-  SpotifyPlaylistOwner({required this.id, this.displayName, this.uri});
-
-  factory SpotifyPlaylistOwner.fromJson(Map<String, dynamic> json) {
-    return SpotifyPlaylistOwner(
-      id: json['id'],
-      displayName: json['display_name'],
-      uri: json['uri'],
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        "id": id,
-        "display_name": displayName,
-        "uri": uri,
-      };
-}
-
-class SpotifyPlaylist {
-  final String id;
-  final String name;
-  final String? description;
-  final bool? isPublic; // null when the playlist is not tied to a profile
-  final bool collaborative;
-  final String? snapshotId;
-  final String uri;
-  final String href;
-  final SpotifyExternalUrls externalUrls;
+class SpotifyPlaylist extends SpotifyEntry {
   final List<SpotifyImage> images;
-  final SpotifyPlaylistOwner? owner;
-  final int totalTracks;
+  final SpotifyUserDetails? owner;
+
+  @Deprecated("we fetch tracks seperately if we fetch from dart instead of JS")
+  final List<SpotifyTrack> tracks;
 
   SpotifyPlaylist({
-    required this.id,
-    required this.name,
-    this.description,
-    this.isPublic,
-    this.collaborative = false,
-    this.snapshotId,
-    required this.uri,
-    required this.href,
-    required this.externalUrls,
+    required super.entryIndex,
+    required super.id,
+    required super.name,
+    required super.addedAt,
     this.images = const [],
     this.owner,
-    this.totalTracks = 0,
+    this.tracks = const [],
   });
 
-  factory SpotifyPlaylist.fromJson(Map<String, dynamic> json) {
-    // Spotify has been renaming/reshaping the track count object,
-    // so accept either key and verify against the current docs.
-    final tracks = (json['tracks'] ?? json['items']) as Map<String, dynamic>?;
-
+  factory SpotifyPlaylist.fromJson(Map<String, dynamic> json, int index) {
     return SpotifyPlaylist(
       id: json['id'],
       name: json['name'] ?? '',
-      description: json['description'],
-      isPublic: json['public'],
-      collaborative: json['collaborative'] ?? false,
-      snapshotId: json['snapshot_id'],
-      uri: json['uri'],
-      href: json['href'],
-      externalUrls: SpotifyExternalUrls.fromJson(json['external_urls'] ?? {}),
-      images: (json['images'] as List<dynamic>? ?? [])
-          .map((e) => SpotifyImage.fromJson(e as Map<String, dynamic>))
-          .toList(),
-      owner: json['owner'] != null ? SpotifyPlaylistOwner.fromJson(json['owner']) : null,
-      totalTracks: tracks?['total'] ?? 0,
+      images: (json['images'] as List<dynamic>? ?? []).map((e) => SpotifyImage.fromJson(e as Map<String, dynamic>)).toList(),
+      owner: json['owner'] != null ? SpotifyUserDetails.fromJson(json['owner']) : null,
+      tracks: (json['tracks'] as List<dynamic>? ?? []).where((e) => e != null).map((e) => SpotifyTrack.fromJson(e as Map<String, dynamic>)).toList(),
+      addedAt: DateTime.tryParse(json['added_at']) ?? DateTime(1970),
+      entryIndex: index,
     );
   }
 
-  Map<String, dynamic> toJson() => {
-        "id": id,
-        "name": name,
-        "description": description,
-        "public": isPublic,
-        "collaborative": collaborative,
-        "snapshot_id": snapshotId,
-        "uri": uri,
-        "href": href,
-        "external_urls": externalUrls.toJson(),
-        "images": images.map((e) => e.toJson()).toList(),
-        "owner": owner?.toJson(),
-        "tracks": {"total": totalTracks},
-      };
-
   SpotifyPlaylist copyWith({
     String? name,
-    String? description,
-    bool? isPublic,
-    bool? collaborative,
-    String? snapshotId,
     List<SpotifyImage>? images,
-    int? totalTracks,
+    List<SpotifyTrack>? tracks,
+    DateTime? addedAt,
   }) {
     return SpotifyPlaylist(
       id: id,
       name: name ?? this.name,
-      description: description ?? this.description,
-      isPublic: isPublic ?? this.isPublic,
-      collaborative: collaborative ?? this.collaborative,
-      snapshotId: snapshotId ?? this.snapshotId,
-      uri: uri,
-      href: href,
-      externalUrls: externalUrls,
       images: images ?? this.images,
       owner: owner,
-      totalTracks: totalTracks ?? this.totalTracks,
+      tracks: tracks ?? this.tracks,
+      addedAt: addedAt ?? this.addedAt,
+      entryIndex: entryIndex,
     );
+  }
+
+  int get totalTracks => tracks.length;
+}
+
+class SpotifyFolder extends SpotifyEntry {
+  final List<SpotifyEntry> entries;
+
+  SpotifyFolder({
+    required super.id,
+    required super.name,
+    required super.addedAt,
+    required super.entryIndex,
+    required this.entries,
+  });
+
+  factory SpotifyFolder.fromJson(Map<String, dynamic> json, int index) {
+    return SpotifyFolder(
+      id: json['id'],
+      name: json['name'] ?? '',
+      addedAt: DateTime.tryParse(json['added_at']) ?? DateTime(1970),
+      entries: (json['entries'] as List<dynamic>? ?? [])
+          .where((e) => e != null)
+          .toList()
+          .asMap()
+          .entries
+          .map((e) => SpotifyEntry.fromJson(e.value, e.key))
+          .toList(),
+      entryIndex: index,
+    );
+  }
+}
+
+sealed class SpotifyEntry {
+  final String id;
+  final String name;
+  final DateTime addedAt;
+  final int entryIndex;
+
+  const SpotifyEntry({
+    required this.id,
+    required this.name,
+    required this.addedAt,
+    required this.entryIndex,
+  });
+
+  factory SpotifyEntry.fromJson(Map<String, dynamic> json, int index) {
+    final data = json['data'] as Map<String, dynamic>;
+
+    return switch (json['type']) {
+      'Folder' => SpotifyFolder.fromJson(data, index),
+      'Playlist' => SpotifyPlaylist.fromJson(data, index),
+      final type => throw FormatException('Unknown entry type: $type'),
+    };
   }
 }

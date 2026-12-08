@@ -10,7 +10,7 @@ import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
 import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/types/song_item.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
-import 'package:djsona_mobile/types/spotify_playlist_track.dart';
+import 'package:djsona_mobile/types/spotify_track.dart';
 import 'package:djsona_mobile/utils/image_utils.dart';
 import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:djsona_mobile/utils/theme_utils/elements_spacing_extension.dart';
@@ -106,7 +106,7 @@ class SpotifyPlaylistPage extends StatelessWidget {
                 child: ClipRRect(
                   borderRadius: StyleConstants.radius100,
                   child: NetworkImg(
-                    state.userDetails!.images.firstOrNull?.url,
+                    state.userDetails?.images.firstOrNull?.url,
                     width: AppBarWidget.leadingSize,
                     height: AppBarWidget.leadingSize,
                     fit: BoxFit.cover,
@@ -396,7 +396,7 @@ class SpotifyPlaylistPage extends StatelessWidget {
     );
   }
 
-  void _onImportPressed(BuildContext context, List<SpotifyPlaylistTrack> selectedTracks, SpotifyPlaylist playlist) {
+  void _onImportPressed(BuildContext context, List<SpotifyTrack> selectedTracks, SpotifyPlaylist playlist) {
     showDialog<List<SongItem>?>(
       context: context,
       builder: (_) => PopupDialogLayout(
@@ -416,15 +416,15 @@ class SpotifyPlaylistPage extends StatelessWidget {
 
 class _TrackTile extends StatelessWidget {
   const _TrackTile({required this.item, this.readOnly = false, this.isSelected = false});
-  final SpotifyPlaylistTrack item;
+  final SpotifyTrack item;
   final bool readOnly;
   final bool isSelected;
 
   @override
   Widget build(BuildContext context) {
-    final track = item.track!; // null entries are filtered in the cubit
+    final track = item; // null entries are filtered in the cubit
     final theme = Theme.of(context);
-    final unavailable = readOnly || track.isPlayable == false;
+    final unavailable = readOnly;
 
     final subtitleStyle = theme.textTheme.bodyM.copyWith(
       color: ColorConstants.spotifyBlack.withValues(alpha: 0.7),
@@ -464,7 +464,7 @@ class _TrackTile extends StatelessWidget {
                         ],
                         Expanded(
                           child: Text(
-                            track.isEpisode ? 'Episode' : track.artistNames,
+                            track.artistNames,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: subtitleStyle,
