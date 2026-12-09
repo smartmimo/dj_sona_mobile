@@ -31,8 +31,15 @@ class SongItem {
     }));
   }
 
-  SongItem(
-      {required this.id, required this.title, this.durationString, this.publishedTimeString, this.viewsString, this.thumbnailUrl, this.spotifyId});
+  SongItem({
+    required this.id,
+    required this.title,
+    this.durationString,
+    this.publishedTimeString,
+    this.viewsString,
+    this.thumbnailUrl,
+    this.spotifyId,
+  });
 
   factory SongItem.fromJson(Map<String, dynamic> json) {
     return SongItem(
@@ -83,14 +90,15 @@ class SongItem {
     return localStorageManager.isSongDownloaded(id);
   }
 
-  SongItem copyWith(
-      {String? id,
-      String? title,
-      ValueGetter<String?>? durationString,
-      ValueGetter<String?>? publishedTimeString,
-      ValueGetter<String?>? viewsString,
-      ValueGetter<String?>? thumbnailUrl,
-      ValueGetter<String?>? spotifyId}) {
+  SongItem copyWith({
+    String? id,
+    String? title,
+    ValueGetter<String?>? durationString,
+    ValueGetter<String?>? publishedTimeString,
+    ValueGetter<String?>? viewsString,
+    ValueGetter<String?>? thumbnailUrl,
+    ValueGetter<String?>? spotifyId,
+  }) {
     return SongItem(
       id: id ?? this.id,
       title: title ?? this.title,

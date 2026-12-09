@@ -6,10 +6,14 @@ class SearchApiProvider {
   final ApiService _apiService;
   const SearchApiProvider(this._apiService);
 
-  Future<List<SongItem>> searchByText(String query) async {
-    final result = await _apiService.get("results", queryParameters: {
-      "search_query": query,
-    });
+  Future<List<SongItem>> searchByText(String query, {bool skipInterceptor = false}) async {
+    final result = await _apiService.get(
+      "results",
+      queryParameters: {
+        "search_query": query,
+      },
+      skipInterceptor: skipInterceptor,
+    );
 
     return YoutubeUtils.parseSearchResponse(result.data);
   }

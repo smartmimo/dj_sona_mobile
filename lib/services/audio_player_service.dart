@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:djsona_mobile/cubits/app_state_cubit/app_state_cubit.dart';
@@ -6,6 +9,7 @@ import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/types/media_item_extras.dart';
 import 'package:djsona_mobile/types/media_item_wrapper.dart';
 import 'package:djsona_mobile/types/song_item.dart';
+import 'package:djsona_mobile/types/spotify_track.dart';
 import 'package:djsona_mobile/utils/image_utils.dart';
 import 'package:djsona_mobile/utils/local_storage_manager.dart';
 import 'package:djsona_mobile/utils/string_utils.dart';
@@ -18,13 +22,14 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
   final SearchApiProvider _searchApiProvider = serviceLocator.get<SearchApiProvider>();
   final LocalStorageManager _localStorageManager = serviceLocator.get<LocalStorageManager>();
   final AppStateCubit _appStateCubit = serviceLocator.get<AppStateCubit>();
-
+  static const int _maxSpotifyTracksInQueue = 3;
   AudioPlayerService() {
     audioPlayer.playbackEventStream.map(_transformEvent).pipe(playbackState);
     mediaItem.listen((value) {
       if (value == null) return;
 
-      final bool mustAutoPlay = queue.value.isEmpty || queue.value.indexOf(value) == queue.value.length - 1;
+      final bool isLastInQueue = queue.value.isEmpty || queue.value.indexOf(value) == queue.value.length - 1;
+      final bool mustAutoPlay = isLastInQueue && !_hasPendingPlaylistItems;
       final bool canAutoPlay = _appStateCubit.state.connectivityResult != ConnectivityResult.none;
 
       if (mustAutoPlay && canAutoPlay) {
@@ -33,23 +38,16 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
     });
   }
 
-  Future<MediaItemWrapper> _getMediaItemFromSongItem(
-    SongItem songItem, {
-    int? originalIndex,
-    int? shuffledIndex,
-  }) {
+  Future<MediaItemWrapper> _getMediaItemFromSongItem(SongItem songItem) {
     if (_localStorageManager.isSongDownloaded(songItem.id)) {
       return Future.value(songItem.toMediaItemWrapper(
         extras: MediaItemExtras(
           streamUrl: _localStorageManager.getSongDownloadPath(songItem.id),
-          originalIndex: originalIndex,
-          shuffledIndex: shuffledIndex,
-          fileSize: 69, //Not needed for downloaded songs
+          fileSize: 69, // not needed for downloaded songs
         ),
       ));
-    } else {
-      return YoutubeUtils.getMediaItemFromSongItem(songItem);
     }
+    return YoutubeUtils.getMediaItemFromSongItem(songItem);
   }
 
   AudioSource _getAudioSourceFromUrl(String url) {
@@ -75,74 +73,324 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
     return item;
   }
 
+  Future<SongItem?> _spotifyTrackToSongItem(SpotifyTrack playlistTrack) async {
+    try {
+      final SpotifyTrack track = playlistTrack;
+      final String query = "${track.name} - ${track.artistNames}";
+      // final String query = "${track.name} - ${track.artistNames}${StringUtils.isNotEmpty(track.album?.name) ? " ${track.album?.name}" : ""}";
+      final List<SongItem> results = await _searchApiProvider.searchByText(query);
+
+      return results.firstOrNull?.copyWith(spotifyId: () => track.id);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Future<void> playPlaylist({
+  //   required List<SongItem> playlistItems,
+  //   required String playlistName,
+  //   int? startAt,
+  // }) async {
+  //   final playableItems = List<SongItem>.from(
+  //     playlistItems.where((song) => _appStateCubit.isSongIdPlayable(song.id)),
+  //   );
+  //   if (playableItems.isEmpty) return;
+
+  //   final List<SongItem> shuffledItems = List<SongItem>.from(playableItems)..shuffle();
+  //   late final List<SongItem> songItems;
+  //   clearQueue();
+
+  //   if (audioPlayer.shuffleModeEnabled) {
+  //     songItems = shuffledItems;
+  //   } else {
+  //     songItems = List<SongItem>.from(playableItems);
+  //   }
+
+  //   if (startAt != null) {
+  //     final int startAtFromPlayableItems = playableItems.indexWhere((song) => song.id == playlistItems[startAt].id);
+  //     if (startAtFromPlayableItems != -1) {
+  //       var tmp = songItems[0];
+  //       songItems[0] = songItems[startAtFromPlayableItems];
+  //       songItems[startAtFromPlayableItems] = tmp;
+  //     }
+  //   }
+
+  //   final MediaItemWrapper firstMediaItem = await _getMediaItemFromSongItem(
+  //     songItems[0],
+  //     originalIndex: playableItems.indexWhere((e) => e.id == songItems[0].id),
+  //     shuffledIndex: shuffledItems.indexWhere((e) => e.id == songItems[0].id),
+  //   );
+  //   queueTitle.value = playlistName;
+  //   addQueueItem(firstMediaItem.toMediaItem().copyWith(artist: playlistName));
+
+  //   if (songItems.length <= 1) {
+  //     _setAudioSource(_getAudioSourceFromUrl(firstMediaItem.extras.streamUrl));
+  //     broadcastMediaItem(firstMediaItem.toMediaItem().copyWith(artist: playlistName));
+  //     if (!audioPlayer.playing) audioPlayer.play();
+  //     return;
+  //   }
+
+  //   final MediaItemWrapper secondMediaItem = await _getMediaItemFromSongItem(
+  //     songItems[1],
+  //     originalIndex: playableItems.indexWhere((e) => e.id == songItems[1].id),
+  //     shuffledIndex: shuffledItems.indexWhere((e) => e.id == songItems[1].id),
+  //   );
+  //   addQueueItem(secondMediaItem.toMediaItem().copyWith(artist: playlistName));
+
+  //   _setAudioSource(_getAudioSourceFromUrl(firstMediaItem.extras.streamUrl));
+  //   broadcastMediaItem(firstMediaItem.toMediaItem().copyWith(artist: playlistName));
+  //   if (!audioPlayer.playing) audioPlayer.play();
+
+  //   List<MediaItemWrapper> mediaItemList = await Future.wait<MediaItemWrapper>(
+  //     songItems.getRange(2, songItems.length).map(
+  //           (songItem) => _getMediaItemFromSongItem(
+  //             songItem,
+  //             originalIndex: playableItems.indexWhere((e) => songItem.id == e.id),
+  //             shuffledIndex: shuffledItems.indexWhere((e) => songItem.id == e.id),
+  //           ),
+  //         ),
+  //   );
+
+  //   addQueueItems(mediaItemList.map((item) => item.toMediaItem().copyWith(artist: playlistName)).toList());
+  //   return;
+  // }
+
+  /**
+   * [PLAYLISTS] AI SLOP START
+   */
+  // ---- fields ----
+  static const int _resolveConcurrency = 8;
+  static const int _refillThreshold = 1; // refill when <= this many upcoming items are queued
+  _PlaylistSession? _session;
+  final List<StreamSubscription<dynamic>> _sessionSubs = [];
+
+  bool _isActive(_PlaylistSession s) => identical(_session, s);
+
+  void _cancelSession() {
+    _session = null;
+    for (final sub in _sessionSubs) {
+      sub.cancel();
+    }
+    _sessionSubs.clear();
+  }
+
+  bool get _hasPendingPlaylistItems {
+    final s = _session;
+    return s != null && (s.pending.isNotEmpty || s.filling);
+  }
+// Also call _cancelSession() from your stop().
+
+// ---- public API ----
   Future<void> playPlaylist({
     required List<SongItem> playlistItems,
     required String playlistName,
     int? startAt,
+  }) {
+    final playable = playlistItems.where((s) => _appStateCubit.isSongIdPlayable(s.id)).toList();
+
+    int? startIndex;
+    if (startAt != null && startAt >= 0 && startAt < playlistItems.length) {
+      final i = playable.indexWhere((s) => s.id == playlistItems[startAt].id);
+      if (i != -1) startIndex = i;
+    }
+
+    return _playSource<SongItem>(
+      items: playable,
+      playlistName: playlistName,
+      startIndex: startIndex,
+      toSongItem: (s) async => s,
+    );
+  }
+
+  Future<void> playSpotifyPlaylist({
+    required List<SpotifyTrack> tracks,
+    required String playlistName,
+    int? startAt,
+  }) {
+    return _playSource<SpotifyTrack>(
+      items: tracks,
+      playlistName: playlistName,
+      startIndex: (startAt != null && startAt >= 0 && startAt < tracks.length) ? startAt : null,
+      maxQueued: max(2, _maxSpotifyTracksInQueue),
+      toSongItem: (track) async {
+        final song = await _spotifyTrackToSongItem(track);
+        return (song != null && _appStateCubit.isSongIdPlayable(song.id)) ? song : null;
+      },
+    );
+  }
+
+  Future<void> _playSource<T>({
+    required List<T> items,
+    required String playlistName,
+    required Future<SongItem?> Function(T item) toSongItem,
+    int? startIndex,
+    int? maxQueued,
   }) async {
-    final playableItems = List<SongItem>.from(
-      playlistItems.where((song) => _appStateCubit.isSongIdPlayable(song.id)),
-    );
-    if (playableItems.isEmpty) return;
+    if (items.isEmpty) return;
 
-    final List<SongItem> shuffledItems = List<SongItem>.from(playableItems)..shuffle();
-    late final List<SongItem> songItems;
+    _cancelSession();
     clearQueue();
-
-    if (audioPlayer.shuffleModeEnabled) {
-      songItems = shuffledItems;
-    } else {
-      songItems = List<SongItem>.from(playableItems);
-    }
-
-    if (startAt != null) {
-      final int startAtFromPlayableItems = playableItems.indexWhere((song) => song.id == playlistItems[startAt].id);
-      if (startAtFromPlayableItems != -1) {
-        var tmp = songItems[0];
-        songItems[0] = songItems[startAtFromPlayableItems];
-        songItems[startAtFromPlayableItems] = tmp;
-      }
-    }
-
-    final MediaItemWrapper firstMediaItem = await _getMediaItemFromSongItem(
-      songItems[0],
-      originalIndex: playableItems.indexWhere((e) => e.id == songItems[0].id),
-      shuffledIndex: shuffledItems.indexWhere((e) => e.id == songItems[0].id),
-    );
     queueTitle.value = playlistName;
-    addQueueItem(firstMediaItem.toMediaItem().copyWith(artist: playlistName));
 
-    if (songItems.length <= 1) {
-      _setAudioSource(_getAudioSourceFromUrl(firstMediaItem.extras.streamUrl));
-      broadcastMediaItem(firstMediaItem.toMediaItem().copyWith(artist: playlistName));
-      if (!audioPlayer.playing) audioPlayer.play();
+    final n = items.length;
+    final s = _PlaylistSession(
+      itemCount: n,
+      playlistName: playlistName,
+      maxQueued: maxQueued,
+      resolveItem: (i) async {
+        try {
+          final song = await toSongItem(items[i]);
+          return song == null ? null : await _getMediaItemFromSongItem(song);
+        } catch (e) {
+          return null;
+        }
+      },
+    );
+    s.pending = _orderFor(
+      [for (var i = 0; i < n; i++) i],
+      total: n,
+      shuffle: audioPlayer.shuffleModeEnabled,
+      anchor: startIndex ?? 0,
+      first: startIndex,
+    );
+    s.filling = true; // blocks refills until the initial fill is done
+    _session = s;
+
+    // Start resolving the first two in parallel so the second is ready right after the first.
+    for (final i in s.pending.take(2)) {
+      s.resolve(i);
+    }
+
+    // 1. First playable item -> play immediately.
+    final first = await _takeFirst(s);
+    if (!_isActive(s)) return;
+    if (first == null) {
+      s.filling = false;
       return;
     }
 
-    final MediaItemWrapper secondMediaItem = await _getMediaItemFromSongItem(
-      songItems[1],
-      originalIndex: playableItems.indexWhere((e) => e.id == songItems[1].id),
-      shuffledIndex: shuffledItems.indexWhere((e) => e.id == songItems[1].id),
-    );
-    addQueueItem(secondMediaItem.toMediaItem().copyWith(artist: playlistName));
+    _sessionSubs
+      ..add(mediaItem.listen((item) {
+        if (item == null || !_isActive(s)) return;
+        _markCurrent(s, item.id);
+        _maybeRefill(s);
+      }))
+      ..add(queue.listen((_) => _maybeRefill(s)));
 
-    _setAudioSource(_getAudioSourceFromUrl(firstMediaItem.extras.streamUrl));
-    broadcastMediaItem(firstMediaItem.toMediaItem().copyWith(artist: playlistName));
+    final firstItem = _enqueue(s, [first]).single;
+    _markCurrent(s, firstItem.id);
+    _setAudioSource(_getAudioSourceFromUrl(first.$2.extras.streamUrl));
+    broadcastMediaItem(firstItem);
     if (!audioPlayer.playing) audioPlayer.play();
 
-    List<MediaItemWrapper> mediaItemList = await Future.wait<MediaItemWrapper>(
-      songItems.getRange(2, songItems.length).map(
-            (songItem) => _getMediaItemFromSongItem(
-              songItem,
-              originalIndex: playableItems.indexWhere((e) => songItem.id == e.id),
-              shuffledIndex: shuffledItems.indexWhere((e) => songItem.id == e.id),
-            ),
-          ),
-    );
-
-    addQueueItems(mediaItemList.map((item) => item.toMediaItem().copyWith(artist: playlistName)).toList());
-    return;
+    // 2. Second item first (queue = 2 ASAP), then the rest of the initial batch.
+    //    Spotify: initial queue is maxQueued items; the rest is lazy.
+    await _fill(s, (maxQueued ?? n) - 1, firstBatch: 1);
   }
+
+  /// Orders [candidates]. Shuffle on: random, with [first] forced to the front.
+  /// Shuffle off: original order starting at [anchor], wrapping around.
+  List<int> _orderFor(
+    List<int> candidates, {
+    required int total,
+    required bool shuffle,
+    required int anchor,
+    int? first,
+  }) {
+    final order = List<int>.of(candidates);
+    if (shuffle) {
+      order.shuffle();
+      if (first != null && order.remove(first)) order.insert(0, first);
+    } else {
+      int offset(int i) => (i - anchor + total) % total;
+      order.sort((a, b) => offset(a).compareTo(offset(b)));
+    }
+    return order;
+  }
+
+  Future<(int, MediaItemWrapper)?> _takeFirst(_PlaylistSession s) async {
+    while (s.pending.isNotEmpty) {
+      final i = s.pending.removeAt(0);
+      final w = await s.resolve(i);
+      if (!_isActive(s)) return null;
+      if (w != null) return (i, w);
+    }
+    return null;
+  }
+
+  /// Adds the items to the queue. Skips duplicate media ids (the library keys on id).
+  List<MediaItem> _enqueue(_PlaylistSession s, List<(int, MediaItemWrapper)> entries) {
+    final added = <MediaItem>[];
+    for (final (i, w) in entries) {
+      final item = w.toMediaItem().copyWith(artist: s.playlistName);
+      if (s.indexByMediaId.containsKey(item.id)) {
+        s.done.add(i); // duplicate song: consumed, never re-queued
+        continue;
+      }
+      s.indexByMediaId[item.id] = i;
+      s.upcoming.add(i);
+      added.add(item);
+    }
+    if (added.isNotEmpty) addQueueItems(added);
+    return added;
+  }
+
+  void _markCurrent(_PlaylistSession s, String mediaId) {
+    final i = s.indexByMediaId[mediaId];
+    if (i == null) return; // e.g. a replayed value from a previous playlist
+    s.current = i;
+    s.done.add(i);
+    s.upcoming.remove(i);
+  }
+
+  /// Resolves and queues [count] playable items from the front of `pending`.
+  Future<void> _fill(_PlaylistSession s, int count, {int firstBatch = _resolveConcurrency}) async {
+    if (count <= 0) {
+      s.filling = false;
+      return;
+    }
+    final version = s.version;
+    s.filling = true;
+    try {
+      var added = 0;
+      var batch = firstBatch;
+      while (added < count && s.pending.isNotEmpty) {
+        final take = min(min(count - added, batch), s.pending.length);
+        batch = _resolveConcurrency;
+        final chunk = s.pending.sublist(0, take);
+        final results = await Future.wait(chunk.map(s.resolve));
+
+        // A reorder or a new playlist happened while waiting: drop this work.
+        if (!_isActive(s) || s.version != version) return;
+
+        s.pending.removeRange(0, take);
+        added += _enqueue(s, [
+          for (var k = 0; k < take; k++)
+            if (results[k] != null) (chunk[k], results[k]!),
+        ]).length;
+      }
+    } finally {
+      if (s.version == version) s.filling = false;
+    }
+    if (_isActive(s) && s.version == version) _maybeRefill(s);
+  }
+
+  void _maybeRefill(_PlaylistSession s) {
+    final max = s.maxQueued;
+    if (max == null || !_isActive(s) || s.filling || s.pending.isEmpty) return;
+
+    // Count only what is really still queued (robust to items audio_service or the user removed).
+    final upcoming = queue.value.where((m) {
+      final i = s.indexByMediaId[m.id];
+      return i != null && s.upcoming.contains(i);
+    }).length;
+    if (upcoming > _refillThreshold) return;
+
+    _fill(s, max); // intentionally not awaited
+  }
+  /**
+   * AI SLOP END
+   */
 
   @override
   Future<void> play() {
@@ -198,15 +446,52 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
     if (!audioPlayer.playing) play();
   }
 
+  // @override
+  // Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {
+  //   final bool isShuffleEnabled = shuffleMode != AudioServiceShuffleMode.none;
+  //   audioPlayer.setShuffleModeEnabled(isShuffleEnabled);
+
+  //   if (StringUtils.isNotEmpty(queueTitle.value)) {
+  //     final shuffleParameter = isShuffleEnabled ? "shuffledIndex" : "originalIndex";
+  //     queue.value.sort((a, b) => a.extras![shuffleParameter] - b.extras![shuffleParameter]);
+  //   }
+  // }
+
   @override
   Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {
-    final bool isShuffleEnabled = shuffleMode != AudioServiceShuffleMode.none;
-    audioPlayer.setShuffleModeEnabled(isShuffleEnabled);
+    final enabled = shuffleMode != AudioServiceShuffleMode.none;
+    await audioPlayer.setShuffleModeEnabled(enabled);
+    // playbackState.add(playbackState.value.copyWith(shuffleMode: shuffleMode));
 
-    if (StringUtils.isNotEmpty(queueTitle.value)) {
-      final shuffleParameter = isShuffleEnabled ? "shuffledIndex" : "originalIndex";
-      queue.value.sort((a, b) => a.extras![shuffleParameter] - b.extras![shuffleParameter]);
+    final s = _session;
+    if (s == null) return;
+
+    s.version++; // invalidate in-flight fills
+    s.filling = false;
+
+    // Remove queued-but-unplayed items (they stay memoized, so re-adding is free).
+    final dropIds = {
+      for (final e in s.indexByMediaId.entries)
+        if (s.upcoming.contains(e.value)) e.key,
+    };
+    if (dropIds.isNotEmpty) {
+      queue.add(queue.value.where((m) => !dropIds.contains(m.id)).toList());
     }
+    s.upcoming.clear();
+
+    // Shuffle on: random order of everything not yet played.
+    // Shuffle off: continue in original order after the current song, wrapping around.
+    s.pending = _orderFor(
+      [
+        for (var i = 0; i < s.itemCount; i++)
+          if (!s.done.contains(i)) i
+      ],
+      total: s.itemCount,
+      shuffle: enabled,
+      anchor: s.current ?? 0,
+    );
+
+    await _fill(s, s.maxQueued ?? s.itemCount, firstBatch: 1);
   }
 
   @override
@@ -310,22 +595,26 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
     clearQueue();
     addQueueItem(currentItem);
     for (final String videoId in relatedVideoIds) {
-      final AudioOnlyStreamInfo audioStreamInfo = await YoutubeUtils.getAudioStreamFromVideoId(videoId);
-      final Video videoDetails = await YoutubeUtils.getVideoDatafromId(videoId);
+      try {
+        final AudioOnlyStreamInfo audioStreamInfo = await YoutubeUtils.getAudioStreamFromVideoId(videoId);
+        final Video videoDetails = await YoutubeUtils.getVideoDatafromId(videoId);
 
-      final MediaItemWrapper item = MediaItemWrapper(
-        id: videoId,
-        title: videoDetails.title,
-        duration: videoDetails.duration,
-        artUri: Uri.parse(videoDetails.thumbnails.highResUrl),
-        extras: MediaItemExtras(
-          streamUrl: audioStreamInfo.url.toString(),
-          publishedTimeString: StringUtils.timeAgo(videoDetails.publishDate),
-          viewsString: StringUtils.viewsToKMBFormat(videoDetails.engagement.viewCount),
-          fileSize: audioStreamInfo.size.totalBytes,
-        ),
-      );
-      addQueueItem(item.toMediaItem().copyWith(artist: "Autoplay"));
+        final MediaItemWrapper item = MediaItemWrapper(
+          id: videoId,
+          title: videoDetails.title,
+          duration: videoDetails.duration,
+          artUri: Uri.parse(videoDetails.thumbnails.highResUrl),
+          extras: MediaItemExtras(
+            streamUrl: audioStreamInfo.url.toString(),
+            publishedTimeString: StringUtils.timeAgo(videoDetails.publishDate),
+            viewsString: StringUtils.viewsToKMBFormat(videoDetails.engagement.viewCount),
+            fileSize: audioStreamInfo.size.totalBytes,
+          ),
+        );
+        addQueueItem(item.toMediaItem().copyWith(artist: "Autoplay"));
+      } catch (e) {
+        continue;
+      }
     }
   }
 
@@ -333,4 +622,30 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
     queueTitle.value = "";
     queue.value = [];
   }
+}
+
+class _PlaylistSession {
+  _PlaylistSession({
+    required this.itemCount,
+    required this.playlistName,
+    required this.resolveItem,
+    this.maxQueued,
+  });
+
+  final int itemCount;
+  final String playlistName;
+  final int? maxQueued; // null = queue everything up front
+  final Future<MediaItemWrapper?> Function(int index) resolveItem;
+
+  // Memoized: a shuffle toggle or a stale fill never repeats network work.
+  final Map<int, Future<MediaItemWrapper?>> _cache = {};
+  Future<MediaItemWrapper?> resolve(int i) => _cache.putIfAbsent(i, () => resolveItem(i));
+
+  List<int> pending = []; // original indices not yet queued, in play order
+  final Set<int> upcoming = {}; // queued, not yet played
+  final Set<int> done = {}; // current, played, or skipped as duplicate
+  final Map<String, int> indexByMediaId = {};
+  int? current;
+  int version = 0; // bumped on every reorder; invalidates in-flight fills
+  bool filling = false;
 }

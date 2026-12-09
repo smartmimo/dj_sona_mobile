@@ -79,16 +79,11 @@ abstract class YoutubeUtils {
   }
 
   static Future<MediaItemWrapper> getMediaItemFromSongItem(
-    SongItem songItem, {
-    int? originalIndex,
-    int? shuffledIndex,
-  }) async {
+    SongItem songItem) async {
     final AudioOnlyStreamInfo audioStreamInfo = await getAudioStreamFromVideoId(songItem.id);
     return songItem.toMediaItemWrapper(
       extras: MediaItemExtras(
         streamUrl: audioStreamInfo.url.toString(),
-        originalIndex: originalIndex,
-        shuffledIndex: shuffledIndex,
         fileSize: audioStreamInfo.size.totalBytes,
       ),
     );

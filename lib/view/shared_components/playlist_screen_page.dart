@@ -76,14 +76,14 @@ class PlaylistScreenPage extends StatelessWidget {
               padding: StyleConstants.edgeInsetsB16,
               child: SongCard(
                 songItem: songList[index],
-                isCurrentlyPlaying:
-                    audioService.queueTitle.value == playlistName && currentlyPlaying?.id == songList[index].id,
+                isCurrentlyPlaying: audioService.queueTitle.value == playlistName && currentlyPlaying?.id == songList[index].id,
                 isLoading: false,
                 onPressed: state.playlistLoadingName == playlistName
                     ? null
                     : () => _appStateCubit.startPlaylist(
                           playlistName: playlistName,
                           startAt: index,
+                          audioService: audioService,
                         ),
               ),
             );
@@ -190,7 +190,7 @@ class PlaylistScreenPage extends StatelessWidget {
                   size: AppBarWidget.leadingSize / 1.6,
                   color: ColorConstants.white,
                 ),
-                onPressed: () => _appStateCubit.startPlaylist(playlistName: playlistName),
+                onPressed: () => _appStateCubit.startPlaylist(playlistName: playlistName, audioService: audioService),
                 padding: EdgeInsets.zero,
                 splashColor: Theme.of(context).colorScheme.secondary,
                 splashRadius: AppBarWidget.leadingSize / 2,

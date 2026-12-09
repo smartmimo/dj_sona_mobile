@@ -134,6 +134,7 @@ class PlaylistsPage extends StatelessWidget {
             isDisabled: state.playlists[index].songList.isEmpty,
             onPlay: () => _appStateCubit.startPlaylist(
               playlistName: state.playlists[index].name,
+              audioService: audioService,
             ),
             isLoading: state.playlistLoadingName == state.playlists[index].name,
           ),

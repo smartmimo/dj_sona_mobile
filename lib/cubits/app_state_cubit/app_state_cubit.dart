@@ -5,9 +5,10 @@ import 'package:djsona_mobile/cubits/app_state_cubit/app_state.dart';
 import 'package:djsona_mobile/cubits/app_state_cubit/error_types/playlist_exists_error.dart';
 import 'package:djsona_mobile/cubits/app_state_cubit/error_types/request_error_object.dart';
 import 'package:djsona_mobile/services/audio_player_service.dart';
-import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/types/playlist.dart';
 import 'package:djsona_mobile/types/song_item.dart';
+import 'package:djsona_mobile/types/spotify_playlist.dart';
+import 'package:djsona_mobile/types/spotify_track.dart';
 import 'package:djsona_mobile/utils/local_storage_manager.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -15,6 +16,8 @@ import 'package:dio/dio.dart';
 
 class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState, AppStateEvent> {
   final LocalStorageManager _localStorageManager;
+  static const String spotifyPlaylistNamePrefix = "Spotify • ";
+
   AppStateCubit(
     this._localStorageManager,
     ConnectivityResult connectivity,
@@ -49,8 +52,7 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
     emit(state.copyWith(primaryColor: primary, secondaryColor: secondary));
   }
 
-  startPlaylist({required String playlistName, int? startAt}) async {
-    final AudioPlayerService audioService = serviceLocator.get<AudioPlayerService>();
+  startPlaylist({required String playlistName, int? startAt, required AudioPlayerService audioService}) async {
     final Playlist? playlist = state.getPlaylistByName(playlistName);
     if (playlist == null) return;
 
@@ -59,6 +61,24 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
       await audioService.playPlaylist(
         playlistItems: playlist.songList,
         playlistName: playlistName,
+        startAt: startAt,
+      );
+    } finally {
+      emit(state.copyWith(playlistLoadingName: () => null));
+    }
+  }
+
+  void startSpotifyPlaylist({
+    required SpotifyPlaylist playlist,
+    required List<SpotifyTrack> tracks,
+    int? startAt,
+    required AudioPlayerService audioService,
+  }) async {
+    emit(state.copyWith(playlistLoadingName: () => spotifyPlaylistNamePrefix + playlist.name));
+    try {
+      await audioService.playSpotifyPlaylist(
+        tracks: tracks,
+        playlistName: spotifyPlaylistNamePrefix + playlist.name,
         startAt: startAt,
       );
     } finally {

@@ -2,16 +2,12 @@ class MediaItemExtras {
   final String streamUrl;
   final String? publishedTimeString;
   final String? viewsString;
-  final int? originalIndex;
-  final int? shuffledIndex;
   final int fileSize;
 
   MediaItemExtras({
     required this.streamUrl,
     this.publishedTimeString,
     this.viewsString,
-    this.originalIndex,
-    this.shuffledIndex,
     required this.fileSize,
   });
 
@@ -20,8 +16,6 @@ class MediaItemExtras {
       streamUrl: json['streamUrl'],
       publishedTimeString: json['publishedTimeString'],
       viewsString: json['viewsString'],
-      originalIndex: json['originalIndex'],
-      shuffledIndex: json['shuffledIndex'],
       fileSize: json['fileSize'],
     );
   }
@@ -31,8 +25,6 @@ class MediaItemExtras {
       "streamUrl": streamUrl,
       "publishedTimeString": publishedTimeString,
       "viewsString": viewsString,
-      "originalIndex": originalIndex,
-      "shuffledIndex": shuffledIndex,
       "fileSize": fileSize,
     };
   }
@@ -50,8 +42,6 @@ class MediaItemExtras {
       fileSize: fileSize ?? this.fileSize,
       publishedTimeString: publishedTimeString ?? this.publishedTimeString,
       viewsString: viewsString ?? this.viewsString,
-      originalIndex: originalIndex ?? this.originalIndex,
-      shuffledIndex: shuffledIndex ?? this.shuffledIndex,
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:dio/dio.dart';
 import 'package:djsona_mobile/constants/app_constants.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_playlist_filters.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
@@ -15,6 +16,7 @@ import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:material_ui/material_ui.dart' hide Page;
 
 class SpotifyCubit extends Cubit<SpotifyState> {
   SpotifyCubit(this._spotifyWebviewApiProvider, this._searchApiProvider) : super(SpotifyState());
@@ -119,6 +121,26 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     emit(state.copyWith(entities: await _spotifyWebviewApiProvider.getData(), playlistsStatus: PlaylistsStatus.loaded));
   }
 
+  Future<void> getPlaylistTracks(String uri) async {
+    if (state.playlistTracksFor == uri && (state.playlistTracksStatus == PlaylistTracksStatus.loading)) {
+      return;
+    }
+    try {
+      if (state.playlistTracksFor != uri) {
+        emit(state.copyWith(
+          playlistTracksFor: uri,
+          playlistTracks: const [],
+          playlistTracksStatus: PlaylistTracksStatus.loading,
+          selectedTracks: const [],
+        ));
+      }
+      emit(
+          state.copyWith(playlistTracks: await _spotifyWebviewApiProvider.getPlaylistTracks(uri), playlistTracksStatus: PlaylistTracksStatus.loaded));
+    } on Exception {
+      emit(state.copyWith(playlistTracks: const [], playlistTracksStatus: PlaylistTracksStatus.failure));
+    }
+  }
+
   @Deprecated("spotify api no longer used, we force our way in now")
   Future<AuthorizationTokenResponse?> _loginToSpotify() {
     return _appAuth.authorizeAndExchangeCode(
@@ -149,7 +171,8 @@ class SpotifyCubit extends Cubit<SpotifyState> {
 
   void logout() {
     const FlutterSecureStorage secureStorage = FlutterSecureStorage();
-    secureStorage.delete(key: _SPOTIFY_REFRESH_TOKEN_KEY);
+    secureStorage.delete(key: _SPOTIFY_HEADERS_KEY);
+    secureStorage.delete(key: _SPOTIFY_REQUEST_URL_KEY);
     emit(state.copyWith(isLoggedIn: false, userDetails: null, accessToken: null));
   }
 
@@ -332,58 +355,152 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     emit(state.copyWith(selectedTracks: List.from(state.selectedTracks.whereNotIn(tracks))));
   }
 
-  Future<SongItem?> spotifyTrackToSongItem(SpotifyTrack playlistTrack) async {
-    try {
-      final SpotifyTrack track = playlistTrack;
-      final String query = "${track.name} - ${track.artistNames}${StringUtils.isNotEmpty(track.album?.name) ? " ${track.album?.name}" : ""}";
-      final List<SongItem> results = await _searchApiProvider.searchByText(query);
-
-      return results.firstOrNull?.copyWith(spotifyId: () => track.id);
-    } catch (_) {
-      return null;
+  /// Server-requested wait on 429, otherwise null.
+  Duration? _retryAfterOf(Object e) {
+    if (e is DioException && e.response?.statusCode == 429) {
+      final seconds = int.tryParse(e.response?.headers.value('retry-after') ?? '');
+      return Duration(seconds: (seconds ?? 2).clamp(1, 30));
     }
+    return null;
   }
 
   Future<List<SongItem>> importSpotifyPlaylist(
     List<SpotifyTrack> trackList, {
-    int concurrency = 8,
+    int concurrency = 1000,
     void Function(int done, int total)? onProgress,
     bool Function()? isCancelled,
   }) async {
     final total = trackList.length;
     final results = List<SongItem?>.filled(total, null);
-    var next = 0;
+    final errored = List<bool>.filled(total, false);
     var done = 0;
 
-    // One search per distinct track id, even for duplicates in the playlist.
-    // Storing the Future (not the result) also lets a duplicate that arrives
-    // while the first search is still running share that same request.
-    final cache = <String, Future<SongItem?>>{};
+    bool stopped() => (isCancelled?.call() ?? false) || isClosed;
 
-    Future<SongItem?> resolve(SpotifyTrack item) {
-      final id = item.id;
-      if (id == null) return spotifyTrackToSongItem(item); // local files: no cache key
-      return cache.putIfAbsent(id, () => spotifyTrackToSongItem(item));
+    // Shared backoff: any worker that hits trouble pauses all of them.
+    var pausedUntil = DateTime.fromMillisecondsSinceEpoch(0);
+
+    void pauseFor(Duration d) {
+      final until = DateTime.now().add(d);
+      if (until.isAfter(pausedUntil)) pausedUntil = until;
     }
 
-    Future<void> worker() async {
+    Future<void> gate() async {
       while (true) {
-        if ((isCancelled?.call() ?? false) || isClosed) return;
-
-        final i = next++;
-        if (i >= total) return;
-
-        results[i] = await resolve(trackList[i]);
-
-        if (isCancelled?.call() ?? false) return;
-        onProgress?.call(++done, total);
+        final wait = pausedUntil.difference(DateTime.now());
+        if (wait <= Duration.zero) return;
+        await Future.delayed(wait);
       }
     }
 
-    await Future.wait(List.generate(min(concurrency, total), (_) => worker()));
+    Future<List<SongItem>> searchWithRetry(String query, {int maxAttempts = 4}) async {
+      for (var attempt = 1;; attempt++) {
+        await gate();
+        try {
+          // final res = (await yt.search.search(query)).first;
+          // return [
+          //   SongItem(
+          //     id: res.url,
+          //     title: res.title,
+          //     durationString: res.duration.toString(),
+          //     publishedTimeString: res.publishDate?.toIso8601String(),
+          //     viewsString: "${res.engagement.viewCount} views",
+          //     thumbnailUrl: res.thumbnails.highResUrl,
+          //   )
+          // ];
+          return await _searchApiProvider.searchByText(query, skipInterceptor: true);
+        } catch (e) {
+          debugPrint('Spotify import lookup failed (attempt $attempt - query $query): $e');
+          if (attempt >= maxAttempts) rethrow;
+          pauseFor(
+            _retryAfterOf(e) ?? Duration(milliseconds: 500 * (1 << (attempt - 1)) + Random().nextInt(250)),
+          );
+        }
+      }
+    }
+
+    Future<_Lookup> lookup(SpotifyTrack track) async {
+      final artists = track.artistNames;
+      final shortQuery = "${track.name} - $artists";
+      final album = track.album?.name;
+      final hasAlbum = StringUtils.isNotEmpty(album);
+
+      try {
+        var found = await searchWithRetry(hasAlbum ? "$shortQuery $album" : shortQuery);
+        if (found.isEmpty && hasAlbum) {
+          found = await searchWithRetry(shortQuery); // album text can hurt matching
+        }
+        final first = found.firstOrNull;
+        return first == null ? const _Lookup.noMatch() : _Lookup.found(first.copyWith(spotifyId: () => track.id));
+      } catch (_) {
+        return const _Lookup.error();
+      }
+    }
+
+    // One search per distinct track id. Errors are evicted so a duplicate
+    // (or the second pass) can try again instead of reusing a failure.
+    final cache = <String, Future<_Lookup>>{};
+
+    Future<_Lookup> resolve(SpotifyTrack track) {
+      final id = track.id;
+      if (id == null) return lookup(track); // local files: no cache key
+      return cache.putIfAbsent(id, () => lookup(track)).then((l) {
+        if (l.errored) cache.remove(id);
+        return l;
+      });
+    }
+
+    Future<void> runPass(List<int> indices, int workers, {required bool countErrors}) async {
+      var cursor = 0;
+
+      Future<void> worker() async {
+        while (true) {
+          if (stopped()) return;
+          final n = cursor++;
+          if (n >= indices.length) return;
+          final i = indices[n];
+
+          final result = await resolve(trackList[i]);
+          if (stopped()) return;
+
+          results[i] = result.item;
+          errored[i] = result.errored;
+          // First pass: leave errored tracks uncounted, the second pass finishes them.
+          if (!result.errored || countErrors) onProgress?.call(++done, total);
+        }
+      }
+
+      await Future.wait(List.generate(min(workers, indices.length), (_) => worker()));
+    }
+
+    // Pass 1: everything, at the requested concurrency.
+    await runPass(List.generate(total, (i) => i), concurrency, countErrors: false);
+
+    // Pass 2: only tracks that errored, slowly, after the server had time to recover.
+    final retryIndices = [
+      for (var i = 0; i < total; i++)
+        if (errored[i]) i
+    ];
+    if (retryIndices.isNotEmpty && !stopped()) {
+      pauseFor(const Duration(seconds: 2));
+      await runPass(retryIndices, 2, countErrors: true);
+    }
 
     return results.nonNulls.toList();
   }
+}
+
+class _Lookup {
+  const _Lookup.found(this.item) : errored = false;
+  const _Lookup.noMatch()
+      : item = null,
+        errored = false;
+  const _Lookup.error()
+      : item = null,
+        errored = true;
+
+  final SongItem? item;
+  final bool errored;
 }
 
 extension WhereNotInExt<T> on Iterable<T> {

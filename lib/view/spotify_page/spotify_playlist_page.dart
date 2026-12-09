@@ -7,6 +7,7 @@ import 'package:djsona_mobile/cubits/app_state_cubit/app_state.dart';
 import 'package:djsona_mobile/cubits/app_state_cubit/app_state_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
+import 'package:djsona_mobile/services/audio_player_service.dart';
 import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/types/song_item.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
@@ -37,16 +38,17 @@ class SpotifyPlaylistPage extends StatelessWidget {
   final _scroll = ScrollController();
 
   final AppStateCubit _appStateCubit = serviceLocator.get<AppStateCubit>();
+  final AudioPlayerService _audioService = serviceLocator.get<AudioPlayerService>();
 
   static const double _textFieldIconsSize = 18;
   static const double _textFieldHeight = 40;
   static final TextEditingController _textController = TextEditingController();
   static const double _trackPictureSize = 48;
-
+  static const bool _importEnabled = false;
   @override
   Widget build(BuildContext context) {
     return BlocProvider.value(
-      value: spotifyCubit..fetchAllPlaylistTracks(playlist.id),
+      value: spotifyCubit..getPlaylistTracks(playlist.id),
       child: BlocBuilder<SpotifyCubit, SpotifyState>(
         buildWhen: (prev, curr) =>
             prev.playlistTracks != curr.playlistTracks ||
@@ -70,7 +72,7 @@ class SpotifyPlaylistPage extends StatelessWidget {
           children: [
             _getAppBarTitles(context, state),
             if (state.isLoggedIn) ...{
-              _getLogoutButton(context),
+              _getPlayButton(context, state),
             },
           ],
         ),
@@ -167,7 +169,7 @@ class SpotifyPlaylistPage extends StatelessWidget {
     }
   }
 
-  Widget _getLogoutButton(BuildContext context) {
+  Widget _getPlayButton(BuildContext context, SpotifyState spotifyState) {
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.5),
@@ -176,24 +178,36 @@ class SpotifyPlaylistPage extends StatelessWidget {
       ),
       width: AppBarWidget.leadingSize,
       height: AppBarWidget.leadingSize,
-      child: Material(
-        type: MaterialType.transparency,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.hardEdge,
-        child: IconButton(
-          icon: const Icon(
-            IconConstants.logOut,
-            size: AppBarWidget.leadingSize / 1.6,
-            color: ColorConstants.white,
-          ),
-          onPressed: () {
-            BlocProvider.of<SpotifyCubit>(context).logout();
-            AutoRouter.of(context).pop();
-          },
-          padding: EdgeInsets.zero,
-          splashColor: Theme.of(context).colorScheme.secondary.withValues(alpha: 1),
-          splashRadius: AppBarWidget.leadingSize / 2,
-        ),
+      child: BlocBuilder<AppStateCubit, AppState>(
+        bloc: _appStateCubit,
+        builder: (context, state) => state.playlistLoadingName == AppStateCubit.spotifyPlaylistNamePrefix + playlist.name
+            ? const Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: LoadingWidget(color: ColorConstants.white),
+                ),
+              )
+            : Material(
+                type: MaterialType.transparency,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.hardEdge,
+                child: IconButton(
+                  icon: const Icon(
+                    Icons.play_arrow_rounded,
+                    size: AppBarWidget.leadingSize / 1.6,
+                    color: ColorConstants.white,
+                  ),
+                  onPressed: () => _appStateCubit.startSpotifyPlaylist(
+                    playlist: playlist,
+                    tracks: spotifyState.playlistTracks,
+                    audioService: _audioService,
+                  ),
+                  padding: EdgeInsets.zero,
+                  splashColor: Theme.of(context).colorScheme.secondary,
+                  splashRadius: AppBarWidget.leadingSize / 2,
+                ),
+              ),
       ),
     );
   }
@@ -220,7 +234,7 @@ class SpotifyPlaylistPage extends StatelessWidget {
             children: [
               const Text('Could not load songs'),
               FilledButton(
-                onPressed: () => cubit.fetchAllPlaylistTracks(playlist.id),
+                onPressed: () => cubit.getPlaylistTracks(playlist.id),
                 child: const Text('Retry'),
               ),
             ].withVerticalElementsSpacing(12),
@@ -236,61 +250,82 @@ class SpotifyPlaylistPage extends StatelessWidget {
         return Column(
           children: [
             _getSearchField(context, state, status),
-            Padding(
-              padding: StyleConstants.edgeInsetsH8,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _getSelectAllRow(context, state, status != PlaylistTracksStatus.partially_loaded),
-                  if (state.selectedTracks.isNotEmpty)
-                    SizedBox(
-                      width: 160,
-                      child: ButtonMaster(
-                        textStyle: Theme.of(context).textTheme.bodyMBold.copyWith(color: ColorConstants.white),
-                        prefixIcon: const Icon(
-                          IconConstants.import,
-                          color: ColorConstants.white,
+            if (_importEnabled) ...{
+              Padding(
+                padding: StyleConstants.edgeInsetsH8,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _getSelectAllRow(context, state, status != PlaylistTracksStatus.partially_loaded),
+                    if (state.selectedTracks.isNotEmpty)
+                      SizedBox(
+                        width: 160,
+                        child: ButtonMaster(
+                          textStyle: Theme.of(context).textTheme.bodyMBold.copyWith(color: ColorConstants.white),
+                          prefixIcon: const Icon(
+                            IconConstants.import,
+                            color: ColorConstants.white,
+                          ),
+                          text: "Import selected",
+                          onPressed: () => _onImportPressed(context, state.selectedTracks, playlist),
+                          isSecondary: true,
                         ),
-                        text: "Import selected",
-                        onPressed: () => _onImportPressed(context, state.selectedTracks, playlist),
-                        isSecondary: true,
                       ),
-                    ),
-                ],
-              ),
-            ),
-            if (tracks.isNotEmpty && StringUtils.isNotEmpty(state.trackSearchQuery))
-              _getSelectSearchResults(context, state, status != PlaylistTracksStatus.partially_loaded),
-            BlocBuilder<AppStateCubit, AppState>(
-              bloc: _appStateCubit,
-              buildWhen: (previous, current) => previous.connectivityResult != current.connectivityResult,
-              builder: (context, appState) => Expanded(
-                child: RefreshIndicator(
-                  onRefresh: appState.connectivityResult == ConnectivityResult.none ? Future.value : () => cubit.fetchAllPlaylistTracks(playlist.id),
-                  child: Scrollbar(
-                    controller: _scroll,
-                    interactive: true,
-                    thumbVisibility: true,
-                    thickness: 8,
-                    radius: const Radius.circular(4),
-                    child: ListView.builder(
-                      controller: _scroll,
-                      itemCount: tracks.length + (status == PlaylistTracksStatus.partially_loaded ? 1 : 0),
-                      itemBuilder: (context, i) => i < tracks.length
-                          ? _TrackTile(
-                              item: tracks[i],
-                              readOnly: appState.connectivityResult == ConnectivityResult.none,
-                              isSelected: cubit.isSelected(tracks[i]),
-                            )
-                          : const LoadingWidget(),
-                    ),
-                  ),
+                  ],
                 ),
               ),
-            ),
+              if (tracks.isNotEmpty && StringUtils.isNotEmpty(state.trackSearchQuery)) ...{
+                _getSelectSearchResults(context, state, status != PlaylistTracksStatus.partially_loaded),
+              },
+            },
+            _getSongList(context, state),
           ].withVerticalElementsSpacing(8),
         );
     }
+  }
+
+  BlocBuilder<AppStateCubit, AppState> _getSongList(BuildContext context, SpotifyState state) {
+    final SpotifyCubit cubit = BlocProvider.of<SpotifyCubit>(context);
+    final Function(SpotifyTrack) onTap = _importEnabled
+        ? (item) => cubit.toggleTrackSelection(item)
+        : (item) => _appStateCubit.startSpotifyPlaylist(
+              playlist: playlist,
+              tracks: state.playlistTracks,
+              startAt: state.playlistTracks.indexWhere((SpotifyTrack el) => el.id == item.id),
+              audioService: _audioService,
+            );
+
+    final List<SpotifyTrack> tracks = cubit.getFilteredTracks();
+    return BlocBuilder<AppStateCubit, AppState>(
+      bloc: _appStateCubit,
+      buildWhen: (previous, current) => previous.connectivityResult != current.connectivityResult,
+      builder: (context, appState) => Expanded(
+        child: RefreshIndicator(
+          onRefresh: appState.connectivityResult == ConnectivityResult.none ? Future.value : () => cubit.getPlaylistTracks(playlist.id),
+          child: Scrollbar(
+            controller: _scroll,
+            interactive: true,
+            thumbVisibility: true,
+            thickness: 8,
+            radius: const Radius.circular(4),
+            child: ListView.builder(
+              controller: _scroll,
+              itemCount: tracks.length + (state.playlistTracksStatus == PlaylistTracksStatus.partially_loaded ? 1 : 0),
+              itemBuilder: (context, i) {
+                if (i >= tracks.length) const LoadingWidget();
+                return _TrackTile(
+                  item: tracks[i],
+                  readOnly: appState.connectivityResult == ConnectivityResult.none,
+                  isSelected: cubit.isSelected(tracks[i]),
+                  importEnabled: _importEnabled,
+                  onTap: onTap,
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _getSearchField(BuildContext context, SpotifyState state, PlaylistTracksStatus status) {
@@ -415,10 +450,18 @@ class SpotifyPlaylistPage extends StatelessWidget {
 }
 
 class _TrackTile extends StatelessWidget {
-  const _TrackTile({required this.item, this.readOnly = false, this.isSelected = false});
+  const _TrackTile({
+    required this.item,
+    this.readOnly = false,
+    this.isSelected = false,
+    required this.importEnabled,
+    required this.onTap,
+  });
   final SpotifyTrack item;
   final bool readOnly;
   final bool isSelected;
+  final bool importEnabled;
+  final Function(SpotifyTrack) onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -431,20 +474,22 @@ class _TrackTile extends StatelessWidget {
     );
 
     return InkWell(
-      onTap: () => BlocProvider.of<SpotifyCubit>(context).toggleTrackSelection(item),
+      onTap: () => onTap(item),
       child: Opacity(
         opacity: unavailable ? 0.5 : 1,
         child: Padding(
           padding: StyleConstants.edgeInsets8,
           child: Row(
             children: [
-              Checkbox(
-                value: isSelected,
-                onChanged: (_) => BlocProvider.of<SpotifyCubit>(context).toggleTrackSelection(item),
-                activeColor: ColorConstants.spotifyGreen,
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
+              if (importEnabled) ...{
+                Checkbox(
+                  value: isSelected,
+                  onChanged: (_) => BlocProvider.of<SpotifyCubit>(context).toggleTrackSelection(item),
+                  activeColor: ColorConstants.spotifyGreen,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              },
               _TrackCover(url: track.coverUrl),
               Expanded(
                 child: Column(
