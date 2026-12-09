@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:auto_route/auto_route.dart';
 import 'package:djsona_mobile/constants/color_constants.dart';
 import 'package:djsona_mobile/constants/icon_constants.dart';
 import 'package:djsona_mobile/constants/style_constants.dart';
@@ -13,7 +14,9 @@ import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
 import 'package:djsona_mobile/view/landing_page/audio_player_opener.dart';
 import 'package:djsona_mobile/view/landing_page/landing_page.dart';
 import 'package:djsona_mobile/view/landing_page/seeker_widget.dart';
+import 'package:djsona_mobile/view/shared_components/add_song_to_playlist_widget.dart';
 import 'package:djsona_mobile/view/shared_components/network_img.dart';
+import 'package:djsona_mobile/view/shared_components/popup_dialog_layout.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:marquee/marquee.dart';
@@ -32,8 +35,7 @@ class AudioPlayerWidget extends StatelessWidget {
   static const double _heightToMini = 100;
   static const double _imageHeightOffset = 70;
 
-  bool _isDragging(double currentHeight) =>
-      currentHeight > LandingPage.bottomBarHeight && currentHeight < AudioPlayerOpener.openedBoxHeight;
+  bool _isDragging(double currentHeight) => currentHeight > LandingPage.bottomBarHeight && currentHeight < AudioPlayerOpener.openedBoxHeight;
   bool _isMiniWidget(double currentHeight) => currentHeight < _heightToMini;
 
   @override
@@ -216,18 +218,17 @@ class AudioPlayerWidget extends StatelessWidget {
 
   Widget _getTitle(BuildContext context, MediaItemWrapper mediaItem, bool isMiniWidget) {
     final TextTheme textTheme = Theme.of(context).textTheme;
-    final TextStyle textStyle = isMiniWidget
-        ? textTheme.bodyMBold.copyWith(color: ColorConstants.white)
-        : textTheme.bodyLBold.copyWith(color: ColorConstants.white);
+    final TextStyle textStyle =
+        isMiniWidget ? textTheme.bodyMBold.copyWith(color: ColorConstants.white) : textTheme.bodyLBold.copyWith(color: ColorConstants.white);
 
     return Flexible(
-        child: Marquee(
-          textDirection: TextDirection.ltr,
-          pauseAfterRound: const Duration(seconds: 2),
-          text: mediaItem.title,
-          style: textStyle,
-          blankSpace: 40,
-        ),
+      child: Marquee(
+        textDirection: TextDirection.ltr,
+        pauseAfterRound: const Duration(seconds: 2),
+        text: mediaItem.title,
+        style: textStyle,
+        blankSpace: 40,
+      ),
     );
   }
 
@@ -374,7 +375,34 @@ class AudioPlayerWidget extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        _getSongActionIcon(context, iconData: IconConstants.addToPlaylist, onPressed: () {}),
+        _getSongActionIcon(
+          context,
+          iconData: IconConstants.addToPlaylist,
+          onPressed: () => showDialog(
+            context: context,
+            builder: (context) => GestureDetector(
+              onTap: AutoRouter.of(context).pop,
+              child: Scaffold(
+                backgroundColor: Colors.transparent,
+                body: GestureDetector(
+                  onTap: () {},
+                  child: PopupDialogLayout(
+                    title: Text(
+                      "Add song to playlist",
+                      style: Theme.of(context).textTheme.heading5,
+                    ),
+                    margin: StyleConstants.edgeInsets8,
+                    padding: StyleConstants.edgeInsets8,
+                    headerBodySpacing: 0,
+                    body: AddSongToPlaylist(
+                      songItem: SongItem.fromMediaItem(mediaItem),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
         BlocBuilder<AppStateCubit, AppState>(
           bloc: _appStateCubit,
           builder: (context, state) {
@@ -405,8 +433,7 @@ class AudioPlayerWidget extends StatelessWidget {
         color: ColorConstants.white,
         borderRadius: StyleConstants.radius100,
         boxShadow: StyleConstants.standardShadow,
-        border: Border.all(
-            color: Theme.of(context).colorScheme.secondary, width: 2, strokeAlign: BorderSide.strokeAlignOutside),
+        border: Border.all(color: Theme.of(context).colorScheme.secondary, width: 2, strokeAlign: BorderSide.strokeAlignOutside),
       ),
       child: Material(
         type: MaterialType.transparency,
