@@ -80,41 +80,17 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
             bloc: _appStateCubit,
             buildWhen: (previous, current) => previous.connectivityResult != current.connectivityResult,
             builder: (context, state) => RefreshIndicator(
-              // onRefresh: Future.value,
               onRefresh: state.connectivityResult == ConnectivityResult.none ? Future.value : cubit.loadPlaylists,
-              child: ListView.builder(
-                physics: const AlwaysScrollableScrollPhysics(),
-                itemCount: filteredPlaylists.length,
-                itemBuilder: (context, i) {
-                  final SpotifyEntry p = filteredPlaylists[i];
-                  return _LibraryTile(
-                    leading: _PlaylistCover(playlist: p),
-                    title: p.name,
-                    subtitle: _subtitle(p),
-                    onTap: () {
-                      if (p is SpotifyPlaylist) {
-                        context.pushRoute(SpotifyPlaylistRoute(playlist: p, spotifyCubit: cubit));
-                      }
-                    },
-                    readOnly: state.connectivityResult == ConnectivityResult.none,
-                  );
-                },
+              child: _ExpandableEntriesList(
+                entries: filteredPlaylists,
+                cubit: cubit,
+                readOnly: state.connectivityResult == ConnectivityResult.none,
               ),
             ),
           ),
         ),
       ],
     );
-  }
-
-  String _subtitle(SpotifyEntry p) {
-    if (p is SpotifyPlaylist) {
-      final SpotifyUserDetails? owner = p.owner;
-      return StringUtils.isEmpty(owner?.displayName) ? 'Playlist' : 'Playlist • ${owner!.displayName}';
-    } else {
-      p as SpotifyFolder;
-      return "Folder • ${p.entries.length} ${StringUtils.pluralize('entry', p.entries.length)}";
-    }
   }
 
   Widget _getFilters(BuildContext context, SpotifyState state) {
@@ -201,11 +177,15 @@ class SpotifyPlaylistsWidget extends StatelessWidget {
 
 class _LibraryTile extends StatelessWidget {
   const _LibraryTile({
+    super.key,
     required this.leading,
     required this.title,
     required this.subtitle,
     this.onTap,
     this.readOnly = false,
+    this.depth = 0,
+    this.indentPerLevel = 20,
+    this.trailing,
   });
 
   final Widget leading;
@@ -213,6 +193,9 @@ class _LibraryTile extends StatelessWidget {
   final String subtitle;
   final VoidCallback? onTap;
   final bool readOnly;
+  final int depth;
+  final double indentPerLevel;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -224,31 +207,35 @@ class _LibraryTile extends StatelessWidget {
         borderRadius: StyleConstants.radius8,
         child: Padding(
           padding: StyleConstants.edgeInsets8,
-          child: Row(
-            children: [
-              leading,
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyXLBold.copyWith(color: ColorConstants.spotifyBlack),
-                    ),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyM.copyWith(
-                        color: ColorConstants.spotifyBlack.withValues(alpha: 0.7),
+          child: Padding(
+            padding: EdgeInsets.only(left: depth * indentPerLevel),
+            child: Row(
+              children: [
+                leading,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyXLBold.copyWith(color: ColorConstants.spotifyBlack),
                       ),
-                    ),
-                  ].withVerticalElementsSpacing(2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyM.copyWith(
+                          color: ColorConstants.spotifyBlack.withValues(alpha: 0.7),
+                        ),
+                      ),
+                    ].withVerticalElementsSpacing(2),
+                  ),
                 ),
-              ),
-            ].withHorizontalElementsSpacing(12),
+                if (trailing != null) trailing!,
+              ].withHorizontalElementsSpacing(12),
+            ),
           ),
         ),
       ),
@@ -266,7 +253,7 @@ class _CoverBox extends StatelessWidget {
       width: SpotifyPlaylistsWidget._playlistCoverSize,
       height: SpotifyPlaylistsWidget._playlistCoverSize,
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        color: ColorConstants.spotifyGreen,
         borderRadius: BorderRadius.circular(4),
       ),
       child: child,
@@ -275,8 +262,9 @@ class _CoverBox extends StatelessWidget {
 }
 
 class _PlaylistCover extends StatelessWidget {
-  const _PlaylistCover({required this.playlist});
+  const _PlaylistCover({required this.playlist, this.isExpanded = false});
   final SpotifyEntry playlist;
+  final bool isExpanded;
 
   @override
   Widget build(BuildContext context) {
@@ -285,7 +273,11 @@ class _PlaylistCover extends StatelessWidget {
     }
     if (playlist is SpotifyPlaylist) {
       if ((playlist as SpotifyPlaylist).images.isEmpty) {
-        return const _CoverBox(child: Icon(IconConstants.playlist));
+        return const _CoverBox(
+            child: Icon(
+          IconConstants.playlist,
+          color: ColorConstants.white,
+        ));
       }
       return ClipRRect(
         borderRadius: BorderRadius.circular(4),
@@ -300,7 +292,7 @@ class _PlaylistCover extends StatelessWidget {
         ),
       );
     } else {
-      return const _CoverBox(child: Icon(Icons.folder));
+      return _CoverBox(child: Icon(isExpanded ? Icons.folder_open : Icons.folder, color: ColorConstants.white));
     }
   }
 }
@@ -323,5 +315,93 @@ class _LikedCover extends StatelessWidget {
       ),
       child: const Icon(IconConstants.customHeartFilled, color: Colors.white),
     );
+  }
+}
+
+class _ExpandableEntriesList extends StatefulWidget {
+  const _ExpandableEntriesList({
+    required this.entries,
+    required this.cubit,
+    required this.readOnly,
+  });
+
+  final List<SpotifyEntry> entries;
+  final SpotifyCubit cubit;
+  final bool readOnly;
+
+  @override
+  State<_ExpandableEntriesList> createState() => _ExpandableEntriesListState();
+}
+
+class _ExpandableEntriesListState extends State<_ExpandableEntriesList> {
+  static const double _indentPerLevel = 20;
+
+  // Survives rebuilds triggered by filters, search and connectivity changes.
+  final Set<String> _expandedFolderIds = {};
+
+  List<({SpotifyEntry entry, int depth})> _flatten(List<SpotifyEntry> entries, [int depth = 0]) {
+    final rows = <({SpotifyEntry entry, int depth})>[];
+    for (final entry in entries) {
+      rows.add((entry: entry, depth: depth));
+      if (entry is SpotifyFolder && _expandedFolderIds.contains(entry.id)) {
+        rows.addAll(_flatten(entry.entries, depth + 1));
+      }
+    }
+    return rows;
+  }
+
+  void _toggleFolder(SpotifyFolder folder) {
+    setState(() {
+      if (!_expandedFolderIds.remove(folder.id)) _expandedFolderIds.add(folder.id);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _flatten(widget.entries);
+
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: rows.length,
+      itemBuilder: (context, i) {
+        final (:entry, :depth) = rows[i];
+        final folder = entry is SpotifyFolder ? entry : null;
+        final isExpanded = folder != null && _expandedFolderIds.contains(folder.id);
+
+        return _LibraryTile(
+          key: ValueKey(entry.id),
+          leading: _PlaylistCover(playlist: entry, isExpanded: isExpanded),
+          title: entry.name,
+          subtitle: _subtitle(entry),
+          depth: depth,
+          indentPerLevel: _indentPerLevel,
+          trailing: (folder != null && folder.entries.isNotEmpty)
+              ? AnimatedRotation(
+                  turns: isExpanded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: const Icon(Icons.expand_more),
+                )
+              : null,
+          readOnly: widget.readOnly,
+          onTap: () {
+            if (entry is SpotifyPlaylist) {
+              context.pushRoute(SpotifyPlaylistRoute(playlist: entry, spotifyCubit: widget.cubit));
+            } else if (folder != null) {
+              _toggleFolder(folder);
+            }
+          },
+        );
+      },
+    );
+  }
+
+  String _subtitle(SpotifyEntry p) {
+    if (p is SpotifyPlaylist) {
+      final SpotifyUserDetails? owner = p.owner;
+      return StringUtils.isEmpty(owner?.displayName) ? 'Playlist' : 'Playlist • ${owner!.displayName}';
+    } else {
+      p as SpotifyFolder;
+      return "Folder • ${p.entries.length} ${StringUtils.pluralize('entry', p.entries.length)}";
+    }
   }
 }
