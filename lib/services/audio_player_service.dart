@@ -80,7 +80,6 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
       final String query = "${track.name} - ${track.artistNames}";
       // final String query = "${track.name} - ${track.artistNames}${StringUtils.isNotEmpty(track.album?.name) ? " ${track.album?.name}" : ""}";
       final List<SongItem> results = await _searchApiProvider.searchByText(query);
-
       return results.firstOrNull?.copyWith(spotifyId: () => track.id);
     } catch (_) {
       return null;

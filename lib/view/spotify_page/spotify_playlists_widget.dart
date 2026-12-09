@@ -1,5 +1,6 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:djsona_mobile/constants/app_constants.dart';
 import 'package:djsona_mobile/constants/color_constants.dart';
 import 'package:djsona_mobile/constants/icon_constants.dart';
 import 'package:djsona_mobile/constants/style_constants.dart';
@@ -279,7 +280,7 @@ class _PlaylistCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (playlist.id == "-1") {
+    if (playlist.id == AppConstants.likedSongsPlaylistId) {
       return const _LikedCover();
     }
     if (playlist is SpotifyPlaylist) {

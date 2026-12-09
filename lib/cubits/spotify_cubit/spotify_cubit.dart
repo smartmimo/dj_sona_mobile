@@ -118,7 +118,17 @@ class SpotifyCubit extends Cubit<SpotifyState> {
   }
 
   Future<void> loadPlaylists() async {
-    emit(state.copyWith(entities: await _spotifyWebviewApiProvider.getData(), playlistsStatus: PlaylistsStatus.loaded));
+    emit(state.copyWith(entities: [
+      SpotifyPlaylist(
+        id: AppConstants.likedSongsPlaylistId,
+        entryIndex: 0,
+        name: AppConstants.likedSongsPlaylistName,
+        images: [],
+        owner: state.userDetails,
+        addedAt: DateTime(1970),
+      ),
+      ...await _spotifyWebviewApiProvider.getData(),
+    ], playlistsStatus: PlaylistsStatus.loaded));
   }
 
   Future<void> getPlaylistTracks(String uri) async {
@@ -203,7 +213,7 @@ class SpotifyCubit extends Cubit<SpotifyState> {
       // can't show up twice.
       final all = <String, SpotifyPlaylist>{
         "-1": SpotifyPlaylist(
-          id: "-1",
+          id: "spotify:collection:tracks",
           entryIndex: 0,
           name: AppConstants.likedSongsPlaylistName,
           images: [],
