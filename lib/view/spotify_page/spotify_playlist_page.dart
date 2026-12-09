@@ -1,3 +1,4 @@
+import 'package:audio_service/audio_service.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:djsona_mobile/constants/color_constants.dart';
@@ -7,6 +8,7 @@ import 'package:djsona_mobile/cubits/app_state_cubit/app_state.dart';
 import 'package:djsona_mobile/cubits/app_state_cubit/app_state_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
+import 'package:djsona_mobile/router/app_router.dart';
 import 'package:djsona_mobile/services/audio_player_service.dart';
 import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/types/song_item.dart';
@@ -20,6 +22,7 @@ import 'package:djsona_mobile/view/shared_components/appbar_widget.dart';
 import 'package:djsona_mobile/view/shared_components/button_master.dart';
 import 'package:djsona_mobile/view/shared_components/loading_widget.dart';
 import 'package:djsona_mobile/view/shared_components/network_img.dart';
+import 'package:djsona_mobile/view/shared_components/now_playing_bars.dart';
 import 'package:djsona_mobile/view/shared_components/popup_dialog_layout.dart';
 import 'package:djsona_mobile/view/shared_components/txt_field.dart';
 import 'package:djsona_mobile/view/spotify_page/spotify_import_dialog.dart';
@@ -232,10 +235,25 @@ class SpotifyPlaylistPage extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Could not load songs'),
-              FilledButton(
-                onPressed: () => cubit.getPlaylistTracks(playlist.id),
-                child: const Text('Retry'),
+              const Text(
+                'Could not load songs, retry below. If it doesn\'t work, you may need to login again',
+                textAlign: TextAlign.center,
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  FilledButton(
+                    onPressed: () => cubit.getPlaylistTracks(playlist.id),
+                    child: const Text('Retry'),
+                  ),
+                  FilledButton(
+                    onPressed: () {
+                      cubit.logout();
+                      AutoRouter.of(context).popAndPush(SpotifyLoginWebviewRoute(cubit: cubit));
+                    },
+                    child: const Text('Relogin to Spotify'),
+                  ),
+                ].withHorizontalElementsSpacing(8),
               ),
             ].withVerticalElementsSpacing(12),
           ),
@@ -308,17 +326,25 @@ class SpotifyPlaylistPage extends StatelessWidget {
             thumbVisibility: true,
             thickness: 8,
             radius: const Radius.circular(4),
-            child: ListView.builder(
-              controller: _scroll,
-              itemCount: tracks.length + (state.playlistTracksStatus == PlaylistTracksStatus.partially_loaded ? 1 : 0),
-              itemBuilder: (context, i) {
-                if (i >= tracks.length) const LoadingWidget();
-                return _TrackTile(
-                  item: tracks[i],
-                  readOnly: appState.connectivityResult == ConnectivityResult.none,
-                  isSelected: cubit.isSelected(tracks[i]),
-                  importEnabled: _importEnabled,
-                  onTap: onTap,
+            child: StreamBuilder<MediaItem?>(
+              stream: _audioService.mediaItem,
+              builder: (context, snapshot) {
+                final MediaItem? currentlyPlaying = snapshot.data;
+                return ListView.builder(
+                  controller: _scroll,
+                  itemCount: tracks.length + (state.playlistTracksStatus == PlaylistTracksStatus.partially_loaded ? 1 : 0),
+                  itemBuilder: (context, i) {
+                    if (i >= tracks.length) const LoadingWidget();
+                    return _TrackTile(
+                      item: tracks[i],
+                      readOnly: appState.connectivityResult == ConnectivityResult.none,
+                      isSelected: cubit.isSelected(tracks[i]),
+                      importEnabled: _importEnabled,
+                      onTap: onTap,
+                      audioService: currentlyPlaying?.extras?["spotifyId"] == tracks[i].id ? _audioService : null,
+                      isPlaying: currentlyPlaying?.extras?["spotifyId"] == tracks[i].id,
+                    );
+                  },
                 );
               },
             ),
@@ -452,6 +478,8 @@ class SpotifyPlaylistPage extends StatelessWidget {
 class _TrackTile extends StatelessWidget {
   const _TrackTile({
     required this.item,
+    this.isPlaying = false,
+    this.audioService,
     this.readOnly = false,
     this.isSelected = false,
     required this.importEnabled,
@@ -459,6 +487,8 @@ class _TrackTile extends StatelessWidget {
   });
   final SpotifyTrack item;
   final bool readOnly;
+  final bool isPlaying;
+  final AudioPlayerService? audioService;
   final bool isSelected;
   final bool importEnabled;
   final Function(SpotifyTrack) onTap;
@@ -495,11 +525,25 @@ class _TrackTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      track.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyXLBold.copyWith(color: ColorConstants.spotifyBlack),
+                    Row(
+                      children: [
+                        if (isPlaying) ...{
+                          StreamBuilder(
+                            stream: audioService?.playbackState,
+                            builder: (context, snapshot) => NowPlayingBars(
+                              isPlaying: snapshot.data?.playing ?? true,
+                              color: ColorConstants.spotifyGreen,
+                              size: 12,
+                            ),
+                          )
+                        },
+                        Text(
+                          track.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyXLBold.copyWith(color: isPlaying ? ColorConstants.spotifyGreen : ColorConstants.spotifyBlack),
+                        ),
+                      ].withHorizontalElementsSpacing(4),
                     ),
                     const SizedBox(height: 2),
                     Row(

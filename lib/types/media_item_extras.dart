@@ -2,12 +2,14 @@ class MediaItemExtras {
   final String streamUrl;
   final String? publishedTimeString;
   final String? viewsString;
+  final String? spotifyId;
   final int fileSize;
 
   MediaItemExtras({
     required this.streamUrl,
     this.publishedTimeString,
     this.viewsString,
+    this.spotifyId,
     required this.fileSize,
   });
 
@@ -17,6 +19,7 @@ class MediaItemExtras {
       publishedTimeString: json['publishedTimeString'],
       viewsString: json['viewsString'],
       fileSize: json['fileSize'],
+      spotifyId: json['spotifyId'],
     );
   }
 
@@ -26,6 +29,7 @@ class MediaItemExtras {
       "publishedTimeString": publishedTimeString,
       "viewsString": viewsString,
       "fileSize": fileSize,
+      "spotifyId": spotifyId,
     };
   }
 
@@ -33,15 +37,15 @@ class MediaItemExtras {
     String? streamUrl,
     String? publishedTimeString,
     String? viewsString,
-    int? originalIndex,
-    int? shuffledIndex,
     int? fileSize,
+    String? spotifyId,
   }) {
     return MediaItemExtras(
       streamUrl: streamUrl ?? this.streamUrl,
       fileSize: fileSize ?? this.fileSize,
       publishedTimeString: publishedTimeString ?? this.publishedTimeString,
       viewsString: viewsString ?? this.viewsString,
+      spotifyId: spotifyId ?? this.spotifyId,
     );
   }
 }

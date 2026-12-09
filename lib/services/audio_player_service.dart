@@ -44,6 +44,7 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
         extras: MediaItemExtras(
           streamUrl: _localStorageManager.getSongDownloadPath(songItem.id),
           fileSize: 69, // not needed for downloaded songs
+          spotifyId: songItem.spotifyId,
         ),
       ));
     }

@@ -85,6 +85,7 @@ abstract class YoutubeUtils {
       extras: MediaItemExtras(
         streamUrl: audioStreamInfo.url.toString(),
         fileSize: audioStreamInfo.size.totalBytes,
+        spotifyId: songItem.spotifyId,
       ),
     );
   }
