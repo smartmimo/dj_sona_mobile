@@ -2,6 +2,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:djsona_mobile/constants/color_constants.dart';
 import 'package:djsona_mobile/constants/icon_constants.dart';
 import 'package:djsona_mobile/constants/style_constants.dart';
+import 'package:djsona_mobile/cubits/app_state_cubit/app_state_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
 import 'package:djsona_mobile/router/app_router.dart';
@@ -25,7 +26,11 @@ class SpotifyPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) => SpotifyCubit(serviceLocator.get<SpotifyWebviewApiProvider>(), serviceLocator.get<SearchApiProvider>())..onLoginSuccess(),
+      create: (context) => SpotifyCubit(
+        serviceLocator.get<SpotifyWebviewApiProvider>(),
+        serviceLocator.get<SearchApiProvider>(),
+        serviceLocator.get<AppStateCubit>(),
+      )..onLoginSuccess(),
       // create: (context) => SpotifyCubit(serviceLocator.get<SpotifyApiProvider>(), serviceLocator.get<SearchApiProvider>())..init(),
       child: BlocBuilder<SpotifyCubit, SpotifyState>(
         builder: _mapStateToWidget,
@@ -165,6 +170,14 @@ class SpotifyPage extends StatelessWidget {
               text: "Login to Spotify",
               prefixIcon: const Icon(IconConstants.spotifyFilled, color: ColorConstants.white, size: 24),
               onPressed: () => AutoRouter.of(context).push(SpotifyLoginWebviewRoute(cubit: context.read<SpotifyCubit>())),
+              // onPressed: context.read<SpotifyCubit>().init,
+              isLoading: state.isLoading,
+            ),
+            ButtonMaster.outlined(
+              filledColor: ColorConstants.spotifyGreen,
+              text: "Login from scratch",
+              prefixIcon: const Icon(IconConstants.spotifyFilled, color: ColorConstants.spotifyBlack, size: 24),
+              onPressed: () => AutoRouter.of(context).push(SpotifyLoginWebviewRoute(cubit: context.read<SpotifyCubit>(), purgeSession: true)),
               // onPressed: context.read<SpotifyCubit>().init,
               isLoading: state.isLoading,
             ),

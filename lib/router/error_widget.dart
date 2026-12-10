@@ -110,6 +110,17 @@ class ErrorWidget extends StatelessWidget {
                   ),
                 ),
               },
+              if (error.stackTrace != null) ...{
+                Center(
+                  child: Text(
+                    error.stackTrace.toString(),
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodyXL.copyWith(
+                      color: ColorConstants.blackish,
+                    ),
+                  ),
+                ),
+              },
               Padding(
                 padding: StyleConstants.edgeInsetsT4,
                 child: Text(
@@ -159,6 +170,7 @@ class ErrorWidget extends StatelessWidget {
   Widget _getCopyButton(BuildContext context) {
     final textToCopy = '''${error.type}
         ${error.message}
+        ${error.stackTrace}
         ${error.urlAndMethod}
         ${error.params != null ? const JsonEncoder.withIndent("     ").convert(error.params) : ''}
         ${error.response != null ? const JsonEncoder.withIndent("     ").convert(error.response) : ''}

@@ -96,6 +96,7 @@ class _$AppRouter extends RootStackRouter {
         child: SpotifyLoginWebview(
           key: args.key,
           cubit: args.cubit,
+          purgeSession: args.purgeSession,
         ),
       );
     },
@@ -387,12 +388,14 @@ class SpotifyLoginWebviewRoute
   SpotifyLoginWebviewRoute({
     Key? key,
     required SpotifyCubit cubit,
+    bool purgeSession = false,
   }) : super(
           SpotifyLoginWebviewRoute.name,
           path: 'spotify-login-webview',
           args: SpotifyLoginWebviewRouteArgs(
             key: key,
             cubit: cubit,
+            purgeSession: purgeSession,
           ),
         );
 
@@ -403,15 +406,18 @@ class SpotifyLoginWebviewRouteArgs {
   const SpotifyLoginWebviewRouteArgs({
     this.key,
     required this.cubit,
+    this.purgeSession = false,
   });
 
   final Key? key;
 
   final SpotifyCubit cubit;
 
+  final bool purgeSession;
+
   @override
   String toString() {
-    return 'SpotifyLoginWebviewRouteArgs{key: $key, cubit: $cubit}';
+    return 'SpotifyLoginWebviewRouteArgs{key: $key, cubit: $cubit, purgeSession: $purgeSession}';
   }
 }
 

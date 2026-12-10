@@ -57,6 +57,7 @@ class SpotifyWebviewApiProvider {
   /// });
 
   Future<SpotifyUserDetails> getCurrentUser() async {
+    // throw "zaba";
     final result = await _apiService.post<dynamic>(
       _requestPath,
       headers: _headers,
@@ -76,7 +77,7 @@ class SpotifyWebviewApiProvider {
     return SpotifyUserDetails.fromJson({
       "display_name": result.data["data"]["me"]["profile"]["name"],
       "social_handle": result.data["data"]["me"]["profile"]["social_handle"],
-      "images": result.data["data"]["me"]["profile"]["avatar"]["sources"],
+      "images": result.data["data"]["me"]["profile"]["avatar"] != null ? result.data["data"]["me"]["profile"]["avatar"]["sources"] : [],
       "id": result.data["data"]["me"]["profile"]["uri"]
     });
   }

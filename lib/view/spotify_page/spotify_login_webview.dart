@@ -7,7 +7,8 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 class SpotifyLoginWebview extends StatefulWidget {
   final SpotifyCubit cubit;
-  const SpotifyLoginWebview({super.key, required this.cubit});
+  final bool purgeSession;
+  const SpotifyLoginWebview({super.key, required this.cubit, this.purgeSession = false});
 
   @override
   State<StatefulWidget> createState() => _SpotifyLoginWebviewState();
@@ -60,8 +61,24 @@ class _SpotifyLoginWebviewState extends State<SpotifyLoginWebview> {
           //   _parseResults(data["data"]);
           // }
         },
-      )
-      ..loadRequest(Uri.parse('https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F'));
+      );
+
+    if (widget.purgeSession) {
+      clearWebViewData(controller).then((value) => startWebview());
+    } else {
+      startWebview();
+    }
+  }
+
+  void startWebview() {
+    controller.loadRequest(Uri.parse('https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F'));
+  }
+
+  Future<void> clearWebViewData(WebViewController controller) async {
+    await controller.clearCache();
+    await controller.clearLocalStorage();
+    final cookieManager = WebViewCookieManager();
+    await cookieManager.clearCookies();
   }
 
   Future<String> _getJs() {

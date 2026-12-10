@@ -4,5 +4,6 @@ class RequestErrorObject {
   Object? params;
   Object? response;
   dynamic type;
-  RequestErrorObject({this.message, required this.urlAndMethod, this.params, this.type, this.response});
+  StackTrace? stackTrace;
+  RequestErrorObject({this.message, required this.urlAndMethod, this.params, this.type, this.response, this.stackTrace});
 }

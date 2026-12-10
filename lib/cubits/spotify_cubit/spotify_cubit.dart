@@ -3,15 +3,18 @@ import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:djsona_mobile/constants/app_constants.dart';
+import 'package:djsona_mobile/cubits/app_state_cubit/app_state_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_playlist_filters.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
 import 'package:djsona_mobile/services/search_api_provider.dart';
+import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/services/spotify_api_provider.dart';
 import 'package:djsona_mobile/services/spotify_webview_api_provider.dart';
 import 'package:djsona_mobile/types/song_item.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
 import 'package:djsona_mobile/types/page.dart';
 import 'package:djsona_mobile/types/spotify_track.dart';
+import 'package:djsona_mobile/types/spotify_user_details.dart';
 import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -19,9 +22,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 
 class SpotifyCubit extends Cubit<SpotifyState> {
-  SpotifyCubit(this._spotifyWebviewApiProvider, this._searchApiProvider) : super(SpotifyState());
+  SpotifyCubit(this._spotifyWebviewApiProvider, this._searchApiProvider, this._appStateCubit) : super(SpotifyState());
 
   final SearchApiProvider _searchApiProvider;
+  final AppStateCubit _appStateCubit;
 
   static const String _SPOTIFY_HEADERS_KEY = 'spotify_headers';
   static const String _SPOTIFY_REQUEST_URL_KEY = 'spotify_request_url';
@@ -106,18 +110,24 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     _spotifyWebviewApiProvider.refreshHeadersAndPath(headers: jsonDecode(headers!), requestPath: requestPath!);
     emit(state.copyWith(isLoading: true));
     try {
+      final SpotifyUserDetails userDetails = await _spotifyWebviewApiProvider.getCurrentUser();
       emit(state.copyWith(
         isLoading: false,
         isLoggedIn: true,
-        userDetails: await _spotifyWebviewApiProvider.getCurrentUser(),
+        playlistsStatus: PlaylistsStatus.loading,
+        userDetails: userDetails,
       ));
-      loadPlaylists();
-    } on Exception {
-      emit(state.copyWith(isLoading: false));
+      await loadPlaylists();
+    } catch (err, stacktrace) {
+      _appStateCubit.handleNetworkError(
+        err is DioException ? err : DioException(requestOptions: RequestOptions(), message: err.toString(), stackTrace: stacktrace),
+      );
+      emit(state.copyWith(isLoading: false, playlistsStatus: PlaylistsStatus.failure));
     }
   }
 
   Future<void> loadPlaylists() async {
+    // throw "zaba";
     emit(state.copyWith(entities: [
       SpotifyPlaylist(
         id: AppConstants.likedSongsPlaylistId,

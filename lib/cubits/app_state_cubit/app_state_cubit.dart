@@ -10,6 +10,7 @@ import 'package:djsona_mobile/types/song_item.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
 import 'package:djsona_mobile/types/spotify_track.dart';
 import 'package:djsona_mobile/utils/local_storage_manager.dart';
+import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dio/dio.dart';
@@ -40,6 +41,7 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
         params: error.requestOptions.data,
         response: error.response?.data,
         type: error.type,
+        stackTrace: error.stackTrace,
       ),
     ));
   }
@@ -54,7 +56,7 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
 
   startPlaylist({required String playlistName, int? startAt, required AudioPlayerService audioService}) async {
     final Playlist? playlist = state.getPlaylistByName(playlistName);
-    if (playlist == null) return;
+    if (playlist == null || StringUtils.isNotEmpty(state.playlistLoadingName)) return;
 
     emit(state.copyWith(playlistLoadingName: () => playlistName));
     try {
@@ -74,6 +76,7 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
     int? startAt,
     required AudioPlayerService audioService,
   }) async {
+    if (StringUtils.isNotEmpty(state.playlistLoadingName)) return;
     emit(state.copyWith(playlistLoadingName: () => spotifyPlaylistNamePrefix + playlist.name));
     try {
       await audioService.playSpotifyPlaylist(

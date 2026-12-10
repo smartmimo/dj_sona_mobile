@@ -228,7 +228,20 @@ class SpotifyPlaylistPage extends StatelessWidget {
 
     switch (status) {
       case PlaylistTracksStatus.loading:
-        return const Center(child: CircularProgressIndicator());
+        return Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                "Loading tracks, this may take a while for huge playlists (1000 tracks+)",
+                style: Theme.of(context).textTheme.bodyLBold.copyWith(
+                      color: ColorConstants.blackish,
+                    ),
+              ),
+              const Center(child: CircularProgressIndicator()),
+            ].withVerticalElementsSpacing(16),
+          ),
+        );
 
       case PlaylistTracksStatus.failure:
         return Center(
