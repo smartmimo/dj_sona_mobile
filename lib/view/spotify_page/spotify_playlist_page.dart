@@ -228,7 +228,7 @@ class SpotifyPlaylistPage extends StatelessWidget {
 
     switch (status) {
       case PlaylistTracksStatus.loading:
-        return Expanded(
+        return Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -237,8 +237,9 @@ class SpotifyPlaylistPage extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodyLBold.copyWith(
                       color: ColorConstants.blackish,
                     ),
+                textAlign: TextAlign.center,
               ),
-              const Center(child: CircularProgressIndicator()),
+              const CircularProgressIndicator(),
             ].withVerticalElementsSpacing(16),
           ),
         );
