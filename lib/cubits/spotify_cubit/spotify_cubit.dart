@@ -7,7 +7,6 @@ import 'package:djsona_mobile/cubits/app_state_cubit/app_state_cubit.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_playlist_filters.dart';
 import 'package:djsona_mobile/cubits/spotify_cubit/spotify_state.dart';
 import 'package:djsona_mobile/services/search_api_provider.dart';
-import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/services/spotify_api_provider.dart';
 import 'package:djsona_mobile/services/spotify_webview_api_provider.dart';
 import 'package:djsona_mobile/types/song_item.dart';
