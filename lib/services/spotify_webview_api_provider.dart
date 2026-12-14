@@ -46,16 +46,6 @@ class SpotifyWebviewApiProvider {
     _requestPath = requestPath;
   }
 
-  /// Dart equivalent of window.getData(sha256Map).
-  ///
-  /// Returns the data that the JavaScript implementation sent to Flutter using:
-  ///
-  /// FlutterLog.postMessage({
-  ///   type: 'result',
-  ///   query: 'libraryV3',
-  ///   data: {'items': ...}
-  /// });
-
   Future<SpotifyUserDetails> getCurrentUser() async {
     // throw "zaba";
     final result = await _apiService.post<dynamic>(
@@ -81,6 +71,16 @@ class SpotifyWebviewApiProvider {
       "id": result.data["data"]["me"]["profile"]["uri"]
     });
   }
+
+  /// Dart equivalent of window.getData(sha256Map).
+  ///
+  /// Returns the data that the JavaScript implementation sent to Flutter using:
+  ///
+  /// FlutterLog.postMessage({
+  ///   type: 'result',
+  ///   query: 'libraryV3',
+  ///   data: {'items': ...}
+  /// });
 
   Future<List<SpotifyEntry>> getData() async {
     final List<Map<String, dynamic>> items = await _sendRequest(
