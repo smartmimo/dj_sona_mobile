@@ -25,13 +25,18 @@ class SpotifyPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final SpotifyCubit cubit = SpotifyCubit(
+      serviceLocator.get<SpotifyWebviewApiProvider>(),
+      serviceLocator.get<SearchApiProvider>(),
+      serviceLocator.get<AppStateCubit>(),
+    );
     return BlocProvider(
-      create: (context) => SpotifyCubit(
-        serviceLocator.get<SpotifyWebviewApiProvider>(),
-        serviceLocator.get<SearchApiProvider>(),
-        serviceLocator.get<AppStateCubit>(),
-      )..onLoginSuccess(),
-      // create: (context) => SpotifyCubit(serviceLocator.get<SpotifyApiProvider>(), serviceLocator.get<SearchApiProvider>())..init(),
+      create: (context) => cubit
+        ..initLogin().then((bool? redirectToWebview) {
+          if (redirectToWebview == true && context.mounted) {
+            AutoRouter.of(context).push(SpotifyLoginWebviewRoute(cubit: cubit));
+          }
+        }),
       child: BlocBuilder<SpotifyCubit, SpotifyState>(
         builder: _mapStateToWidget,
       ),

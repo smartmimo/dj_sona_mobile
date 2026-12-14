@@ -97,7 +97,46 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     ]);
   }
 
-  Future<void> onLoginSuccess() async {
+  //Returns whether we should redirect to webview or not
+  Future<bool> initLogin() async {
+    const FlutterSecureStorage secureStorage = FlutterSecureStorage();
+    final String? headers = await secureStorage.read(key: _SPOTIFY_HEADERS_KEY);
+    final String? requestPath = await secureStorage.read(key: _SPOTIFY_REQUEST_URL_KEY);
+
+    if (StringUtils.isEmpty(headers) || StringUtils.isEmpty(requestPath)) {
+      emit(state.copyWith(isLoading: false));
+      return true;
+    }
+
+    emit(state.copyWith(isLoading: true));
+    try {
+      final SpotifyUserDetails userDetails = await _spotifyWebviewApiProvider.getCurrentUser();
+      onLoginSuccess(userDetails: userDetails);
+      return false;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> onLoginSuccess({SpotifyUserDetails? userDetails}) async {
+    if (userDetails != null) {
+      try {
+        emit(state.copyWith(
+          isLoading: false,
+          isLoggedIn: true,
+          playlistsStatus: PlaylistsStatus.loading,
+          userDetails: userDetails,
+        ));
+        await loadPlaylists();
+      } catch (err, stacktrace) {
+        _appStateCubit.handleNetworkError(
+          err is DioException ? err : DioException(requestOptions: RequestOptions(), message: err.toString(), stackTrace: stacktrace),
+        );
+        emit(state.copyWith(isLoading: false, playlistsStatus: PlaylistsStatus.failure));
+      }
+      return;
+    }
+
     const FlutterSecureStorage secureStorage = FlutterSecureStorage();
     final String? headers = await secureStorage.read(key: _SPOTIFY_HEADERS_KEY);
     final String? requestPath = await secureStorage.read(key: _SPOTIFY_REQUEST_URL_KEY);

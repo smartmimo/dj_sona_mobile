@@ -34,8 +34,8 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
   }
 
   void handleNetworkError(DioException error) {
-    emit(state.copyWith(
-      error: () => RequestErrorObject(
+    emitPresentation(AppStateGlobalErrorEvent(
+      error: RequestErrorObject(
         message: error.message,
         urlAndMethod: "[${error.requestOptions.method.toUpperCase()}] ${error.requestOptions.uri}",
         params: error.requestOptions.data,
@@ -44,10 +44,6 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
         stackTrace: error.stackTrace,
       ),
     ));
-  }
-
-  void reset() {
-    emit(state.copyWith(error: () => null));
   }
 
   void updateColors({required Color primary, required Color secondary}) {
@@ -232,10 +228,16 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
   }
 }
 
+class AppStateEvent {}
+
 class AppStatePlaybackErrorEvent extends AppStateEvent {
   final String errorMessage;
 
   AppStatePlaybackErrorEvent({required this.errorMessage});
 }
 
-class AppStateEvent {}
+class AppStateGlobalErrorEvent extends AppStateEvent {
+  final RequestErrorObject error;
+
+  AppStateGlobalErrorEvent({required this.error});
+}

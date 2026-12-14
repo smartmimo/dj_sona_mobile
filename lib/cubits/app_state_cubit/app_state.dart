@@ -2,13 +2,11 @@ import 'dart:ui';
 
 import 'package:djsona_mobile/constants/app_constants.dart';
 import 'package:djsona_mobile/constants/color_constants.dart';
-import 'package:djsona_mobile/cubits/app_state_cubit/error_types/request_error_object.dart';
 import 'package:djsona_mobile/types/playlist.dart';
 import 'package:flutter/foundation.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 
 class AppState {
-  final RequestErrorObject? error;
   final Color primaryColor;
   final Color secondaryColor;
   final ConnectivityResult connectivityResult;
@@ -16,7 +14,6 @@ class AppState {
   final String? playlistLoadingName;
   final bool isSpotifyPage;
   AppState({
-    this.error,
     this.primaryColor = ColorConstants.primary,
     this.secondaryColor = ColorConstants.secondary,
     this.playlistsAndLikedSongs = const [],
@@ -34,7 +31,6 @@ class AppState {
   }
 
   AppState copyWith({
-    ValueGetter<RequestErrorObject?>? error,
     Color? primaryColor,
     Color? secondaryColor,
     List<Playlist>? playlistsAndLikedSongs,
@@ -43,7 +39,6 @@ class AppState {
     bool? isSpotifyPage,
   }) {
     return AppState(
-      error: error != null ? error() : this.error,
       primaryColor: primaryColor ?? this.primaryColor,
       secondaryColor: secondaryColor ?? this.secondaryColor,
       playlistsAndLikedSongs: playlistsAndLikedSongs ?? this.playlistsAndLikedSongs,

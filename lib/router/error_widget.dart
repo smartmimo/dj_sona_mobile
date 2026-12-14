@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:auto_route/auto_route.dart';
 import 'package:djsona_mobile/constants/color_constants.dart';
 import 'package:djsona_mobile/constants/icon_constants.dart';
 import 'package:djsona_mobile/constants/style_constants.dart';
@@ -157,10 +158,11 @@ class ErrorWidget extends StatelessWidget {
     return Padding(
       padding: StyleConstants.edgeInsetsB16,
       child: ButtonMaster(
-        text: "Back to home page",
-        onPressed: () => appStateCubit.reset(),
+        text: "Close error",
+        onPressed: AutoRouter.of(context).pop,
         prefixIcon: const Icon(
-          IconConstants.home,
+          IconConstants.close,
+          color: ColorConstants.white,
           size: 18,
         ),
       ),

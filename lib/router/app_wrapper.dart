@@ -20,40 +20,48 @@ class AppWrapper extends StatelessWidget {
         top: false,
         child: BlocPresentationListener<AppStateCubit, AppStateEvent>(
           listener: (context, event) {
-            switch (event) {
-              case AppStatePlaybackErrorEvent():
+            switch (event.runtimeType) {
+              case AppStatePlaybackErrorEvent:
                 ScaffoldMessenger.of(context)
                   ..hideCurrentSnackBar()
                   ..showSnackBar(
                     SnackBarWidget.error(
                       context: context,
-                      text: event.errorMessage,
+                      text: (event as AppStatePlaybackErrorEvent).errorMessage,
                     ),
                   );
+              case AppStateGlobalErrorEvent:
+                showModalBottomSheet(
+                  context: context,
+                  showDragHandle: true,
+                  builder: (context) => ErrorWidget(error: (event as AppStateGlobalErrorEvent).error),
+                  scrollControlDisabledMaxHeightRatio: 0.8,
+                );
             }
           },
           child: BlocBuilder<AppStateCubit, AppState>(
             builder: (context, state) {
-              if (state.error != null) {
-                return ErrorWidget(error: state.error!);
-              }
-              return AnimatedTheme(
-                data: ThemeData(
-                  colorScheme: ColorScheme.light(
-                    primary: state.isSpotifyPage ? ColorConstants.spotifyGreen : state.primaryColor,
-                    secondary: state.isSpotifyPage ? ColorConstants.white : state.secondaryColor,
-                  ),
-                ),
-                duration: const Duration(milliseconds: 500),
-                curve: Curves.easeInOut,
-                child: const Scaffold(
-                  resizeToAvoidBottomInset: false,
-                  body: AutoRouter(),
-                ),
-              );
+              return _getContent(state);
             },
           ),
         ),
+      ),
+    );
+  }
+
+  AnimatedTheme _getContent(AppState state) {
+    return AnimatedTheme(
+      data: ThemeData(
+        colorScheme: ColorScheme.light(
+          primary: state.isSpotifyPage ? ColorConstants.spotifyGreen : state.primaryColor,
+          secondary: state.isSpotifyPage ? ColorConstants.white : state.secondaryColor,
+        ),
+      ),
+      duration: const Duration(milliseconds: 500),
+      curve: Curves.easeInOut,
+      child: const Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: AutoRouter(),
       ),
     );
   }
