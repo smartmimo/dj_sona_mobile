@@ -13,7 +13,8 @@ class ImageUtils {
     late final Uint8List bytes;
 
     if (imageUrl.startsWith("file://")) {
-      bytes = File(imageUrl.replaceAll("file://", "")).readAsBytesSync();
+      // Async read: this runs on the UI isolate and cached thumbnails can be large.
+      bytes = await File(imageUrl.replaceAll("file://", "")).readAsBytes();
     } else {
       bytes = (await NetworkAssetBundle(Uri.parse(imageUrl)).load(imageUrl)).buffer.asUint8List();
     }

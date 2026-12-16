@@ -46,6 +46,13 @@ class HomePage extends StatelessWidget {
           }
         },
       child: BlocBuilder<MusicSearchCubit, MusicSearchState>(
+          // searchString is only read by the unused _getSearchString, so the
+          // builder effectively depends on these four fields alone.
+          buildWhen: (previous, current) =>
+              previous.songList != current.songList ||
+              previous.isLoading != current.isLoading ||
+              previous.songLoadingId != current.songLoadingId ||
+              previous.isClearHistoryShown != current.isClearHistoryShown,
           builder: _mapStateToWidget,
         ),
       ),

@@ -10,6 +10,15 @@ class AppState {
   final Color primaryColor;
   final Color secondaryColor;
   final ConnectivityResult connectivityResult;
+
+  // Identity contract: Dart compares lists by reference (List does not
+  // override ==), so the buildWhen/listenWhen predicates in the views
+  // (playlists_page, song_card, audio_player_widget, playlist_screen_page,
+  // download_indicator) only fire when a NEW list instance is emitted.
+  // Every mutation path in AppStateCubit therefore rebuilds this list
+  // (List.from + map/copyWith) and never mutates it — or the Playlist /
+  // SongItem elements inside it — in place. Keep those types' fields final
+  // to preserve that guarantee.
   final List<Playlist> playlistsAndLikedSongs;
   final String? playlistLoadingName;
   final bool isSpotifyPage;
@@ -22,12 +31,26 @@ class AppState {
     this.isSpotifyPage = false,
   });
 
-  List<Playlist> get playlists => List<Playlist>.from(
-        playlistsAndLikedSongs.where((playlist) => playlist.name != AppConstants.likedSongsPlaylistName),
-      );
+  // Lazily built once per AppState instance: copyWith always produces a new
+  // instance on change, so caching here can never serve stale data.
+  late final List<Playlist> _playlistsCache = List<Playlist>.unmodifiable(
+    playlistsAndLikedSongs.where((playlist) => playlist.name != AppConstants.likedSongsPlaylistName),
+  );
+
+  // First occurrence wins, matching the previous where(...).firstOrNull lookup,
+  // but makes repeated lookups O(1) instead of O(n).
+  late final Map<String, Playlist> _playlistsByNameCache = () {
+    final Map<String, Playlist> byName = {};
+    for (final Playlist playlist in playlistsAndLikedSongs) {
+      byName.putIfAbsent(playlist.name, () => playlist);
+    }
+    return byName;
+  }();
+
+  List<Playlist> get playlists => _playlistsCache;
 
   Playlist? getPlaylistByName(String name) {
-    return playlistsAndLikedSongs.where((element) => element.name == name).firstOrNull;
+    return _playlistsByNameCache[name];
   }
 
   AppState copyWith({

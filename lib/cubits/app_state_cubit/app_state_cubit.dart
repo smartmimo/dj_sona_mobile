@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_presentation/bloc_presentation.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:djsona_mobile/constants/app_constants.dart';
@@ -19,17 +21,35 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
   final LocalStorageManager _localStorageManager;
   static const String spotifyPlaylistNamePrefix = "Spotify • ";
 
+  // Kept so the connectivity listener can be cancelled when the cubit closes.
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+
   AppStateCubit(
     this._localStorageManager,
     ConnectivityResult connectivity,
   ) : super(AppState(connectivityResult: connectivity)) {
-    Connectivity().onConnectivityChanged.listen((event) {
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen((event) {
       updateConnectivityResult(event.firstWhere((element) => element != ConnectivityResult.none, orElse: () => ConnectivityResult.none));
     });
   }
 
+  @override
+  Future<void> close() {
+    _connectivitySubscription?.cancel();
+    return super.close();
+  }
+
+  // Signature kept synchronous for existing callers (service locator,
+  // DownloadIndicator, AppInfoPage): the playlist disk read now runs as async
+  // I/O and emits as soon as it completes.
   void init() {
-    final List<Playlist> playlistsAndLikedSongs = _localStorageManager.listPlaylists();
+    _loadPlaylists();
+  }
+
+  Future<void> _loadPlaylists() async {
+    final List<Playlist> playlistsAndLikedSongs = await _localStorageManager.listPlaylists();
+    // The cubit may have been closed while the folders were being read.
+    if (isClosed) return;
     emit(state.copyWith(playlistsAndLikedSongs: playlistsAndLikedSongs, playlistLoadingName: () => null));
   }
 
@@ -62,7 +82,8 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
         startAt: startAt,
       );
     } finally {
-      emit(state.copyWith(playlistLoadingName: () => null));
+      // The cubit may have been closed while playback was starting.
+      if (!isClosed) emit(state.copyWith(playlistLoadingName: () => null));
     }
   }
 
@@ -81,27 +102,51 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
         startAt: startAt,
       );
     } finally {
-      emit(state.copyWith(playlistLoadingName: () => null));
+      // The cubit may have been closed while playback was starting.
+      if (!isClosed) emit(state.copyWith(playlistLoadingName: () => null));
     }
   }
 
-  addItemToPlaylist({required String playlistName, required SongItem item}) {
-    _localStorageManager.addToPlaylist(playlistName: playlistName, item: item);
+  Future<void> addItemToPlaylist({required String playlistName, required SongItem item}) async {
+    // Persisted first so the emitted state always matches what is on disk.
+    // A persistence failure must not skip the emit: the original code wrote
+    // fire-and-forget and always emitted optimistically, and skipping the
+    // emit froze the like/unlike heart. On failure the state stays
+    // optimistic and resyncs from disk on the next init().
+    try {
+      await _localStorageManager.addToPlaylist(playlistName: playlistName, item: item);
+    } catch (_) {
+      // Intentionally swallowed: the emit below keeps the UI responsive.
+    }
+    if (isClosed) return;
     emit(state.copyWith(
       playlistsAndLikedSongs: List<Playlist>.from(
-        state.playlistsAndLikedSongs.map((playlist) {
-          if (playlist.name == playlistName) {
-            return playlist.copyWith(songList: List<SongItem>.from([item, ...playlist.songList]));
-          } else {
-            return playlist;
-          }
-        }),
+        // Mirrors addItemsToPlaylist: when the playlist is not in state yet
+        // (e.g. the very first liked song), the old map matched nothing and
+        // the emitted state never changed, so the heart never filled.
+        state.playlistsAndLikedSongs.any((playlist) => playlist.name == playlistName)
+            ? state.playlistsAndLikedSongs.map((playlist) {
+                if (playlist.name == playlistName) {
+                  return playlist.copyWith(songList: List<SongItem>.from([item, ...playlist.songList]));
+                } else {
+                  return playlist;
+                }
+              })
+            : [Playlist(name: playlistName, creationDate: DateTime.now(), songList: [item]), ...state.playlistsAndLikedSongs],
       ),
     ));
   }
 
-  addItemsToPlaylist({required String playlistName, required List<SongItem> items}) {
-    _localStorageManager.addBulkToPlaylist(playlistName: playlistName, items: items);
+  Future<void> addItemsToPlaylist({required String playlistName, required List<SongItem> items}) async {
+    // Persisted first so the emitted state always matches what is on disk.
+    // Same optimism contract as addItemToPlaylist: a persistence failure
+    // must not skip the emit and freeze the UI.
+    try {
+      await _localStorageManager.addBulkToPlaylist(playlistName: playlistName, items: items);
+    } catch (_) {
+      // Intentionally swallowed: the emit below keeps the UI responsive.
+    }
+    if (isClosed) return;
     emit(state.copyWith(
       playlistsAndLikedSongs: List<Playlist>.from(
         state.playlistsAndLikedSongs.where((playlist) => playlist.name == playlistName).isNotEmpty
@@ -117,8 +162,17 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
     ));
   }
 
-  removeItemFromPlaylist({required String playlistName, required SongItem item}) {
-    _localStorageManager.removeFromPlaylist(playlistName: playlistName, item: item);
+  Future<void> removeItemFromPlaylist({required String playlistName, required SongItem item}) async {
+    // Persisted first so the emitted state always matches what is on disk.
+    // Same optimism contract as addItemToPlaylist: a failing persistence
+    // (e.g. a song file already missing) must not skip the emit and freeze
+    // the like/unlike heart.
+    try {
+      await _localStorageManager.removeFromPlaylist(playlistName: playlistName, item: item);
+    } catch (_) {
+      // Intentionally swallowed: the emit below keeps the UI responsive.
+    }
+    if (isClosed) return;
     emit(state.copyWith(
       playlistsAndLikedSongs: List<Playlist>.from(
         state.playlistsAndLikedSongs.map((playlist) {
@@ -138,11 +192,11 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
     return state.getPlaylistByName(playlistName)?.songList ?? [];
   }
 
-  void toggleSongLike(SongItem item) {
+  Future<void> toggleSongLike(SongItem item) async {
     if (isSongLiked(item)) {
-      removeItemFromPlaylist(playlistName: AppConstants.likedSongsPlaylistName, item: item);
+      await removeItemFromPlaylist(playlistName: AppConstants.likedSongsPlaylistName, item: item);
     } else {
-      addItemToPlaylist(playlistName: AppConstants.likedSongsPlaylistName, item: item);
+      await addItemToPlaylist(playlistName: AppConstants.likedSongsPlaylistName, item: item);
     }
   }
 
@@ -155,8 +209,12 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
   }
 
   bool isSongIdLiked(String songId) {
-    final SongItem? likedSong = state.getPlaylistByName(AppConstants.likedSongsPlaylistName)?.songList.where((song) => song.id == songId).firstOrNull;
-    return likedSong != null;
+    // any() short-circuits on the first match instead of scanning the whole list.
+    return state
+            .getPlaylistByName(AppConstants.likedSongsPlaylistName)
+            ?.songList
+            .any((song) => song.id == songId) ??
+        false;
   }
 
   Playlist newPlaylist(String playlistName, {List<SongItem> songList = const []}) {
@@ -183,24 +241,33 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
     return addedPlaylist;
   }
 
-  deletePlaylist(String playlistName) {
-    _localStorageManager.deletePlaylist(playlistName);
+  Future<void> deletePlaylist(String playlistName) async {
+    // Same optimism contract as the item mutators above: a failing delete
+    // must not skip the emit, or the card would never disappear from the UI.
+    try {
+      await _localStorageManager.deletePlaylist(playlistName);
+    } catch (_) {
+      // Intentionally swallowed: the emit below keeps the UI responsive.
+    }
+    if (isClosed) return;
     emit(state.copyWith(
       playlistsAndLikedSongs: List<Playlist>.from(
-        state.playlistsAndLikedSongs..removeWhere((playlist) => playlist.name == playlistName),
+        // Filter into a new list instead of removeWhere: mutating the previous
+        // state's list in place would corrupt the state being replaced.
+        state.playlistsAndLikedSongs.where((playlist) => playlist.name != playlistName),
       ),
     ));
   }
 
   bool isSongInPlaylist({required String playlistName, required SongItem item}) {
-    final SongItem? likedSong = state
-        .getPlaylistByName(
-          playlistName,
-        )
-        ?.songList
-        .where((song) => song.id == item.id)
-        .firstOrNull;
-    return likedSong != null;
+    // any() short-circuits on the first match instead of scanning the whole list.
+    return state
+            .getPlaylistByName(
+              playlistName,
+            )
+            ?.songList
+            .any((song) => song.id == item.id) ??
+        false;
   }
 
   bool isSongIdPlayable(String songId) {
@@ -216,7 +283,8 @@ class AppStateCubit extends Cubit<AppState> with BlocPresentationMixin<AppState,
   }
 
   bool isPlaylistDownloaded(Playlist playlist) {
-    return playlist.songList.where((song) => !isSongIdDownloaded(song.id)).isEmpty;
+    // every() stops at the first undownloaded song, avoiding extra file checks.
+    return playlist.songList.every((song) => isSongIdDownloaded(song.id));
   }
 
   dynamic onPlaybackError(error) {

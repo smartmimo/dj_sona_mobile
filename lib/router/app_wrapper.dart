@@ -40,6 +40,13 @@ class AppWrapper extends StatelessWidget {
             }
           },
           child: BlocBuilder<AppStateCubit, AppState>(
+            // _getContent only reads the theme-related fields; rebuilding the
+            // whole router scaffold on every playlist/connectivity change is
+            // wasted work.
+            buildWhen: (previous, current) =>
+                previous.primaryColor != current.primaryColor ||
+                previous.secondaryColor != current.secondaryColor ||
+                previous.isSpotifyPage != current.isSpotifyPage,
             builder: (context, state) {
               return _getContent(state);
             },

@@ -26,6 +26,11 @@ class PlaylistsPage extends StatelessWidget {
   Widget build(context) {
     return BlocBuilder<AppStateCubit, AppState>(
       bloc: _appStateCubit,
+      // The page only renders the playlist list and per-playlist loading state;
+      // theme/connectivity changes are handled by nested widgets.
+      buildWhen: (previous, current) =>
+          previous.playlistsAndLikedSongs != current.playlistsAndLikedSongs ||
+          previous.playlistLoadingName != current.playlistLoadingName,
       builder: _mapStateToWidget,
     );
   }
@@ -117,31 +122,42 @@ class PlaylistsPage extends StatelessWidget {
   }
 
   Widget _getContent(context, AppState state) {
-    return ListView.builder(
-      padding: StyleConstants.edgeInsetsT16,
-      itemBuilder: ((context, index) {
-        return Padding(
-          padding: StyleConstants.edgeInsetsB16,
-          child: PlaylistCard(
-            playlist: state.playlists[index],
-            isCurrentlyPlaying: audioService.queueTitle.value == state.playlists[index].name,
-            onPressed: () {
-              context.navigateTo(
-                PlaylistScreenRoute(playlistName: state.playlists[index].name),
-              );
-            },
-            onDelete: () => _appStateCubit.deletePlaylist(state.playlists[index].name),
-            isDisabled: state.playlists[index].songList.isEmpty,
-            onPlay: () => _appStateCubit.startPlaylist(
-              playlistName: state.playlists[index].name,
-              audioService: audioService,
-            ),
-            isLoading: state.playlistLoadingName == state.playlists[index].name,
-          ),
+    // StreamBuilder on queueTitle so the "now playing" highlight refreshes when
+    // playback starts or is cleared: reading queueTitle.value during build had
+    // no listener attached and could go stale — e.g. playing a single song from
+    // search clears the queue title without emitting any AppState change.
+    return StreamBuilder<String>(
+      stream: audioService.queueTitle,
+      initialData: audioService.queueTitle.value,
+      builder: (context, snapshot) {
+        final String playingPlaylistName = snapshot.data ?? "";
+        return ListView.builder(
+          padding: StyleConstants.edgeInsetsT16,
+          itemBuilder: ((context, index) {
+            return Padding(
+              padding: StyleConstants.edgeInsetsB16,
+              child: PlaylistCard(
+                playlist: state.playlists[index],
+                isCurrentlyPlaying: playingPlaylistName == state.playlists[index].name,
+                onPressed: () {
+                  context.navigateTo(
+                    PlaylistScreenRoute(playlistName: state.playlists[index].name),
+                  );
+                },
+                onDelete: () => _appStateCubit.deletePlaylist(state.playlists[index].name),
+                isDisabled: state.playlists[index].songList.isEmpty,
+                onPlay: () => _appStateCubit.startPlaylist(
+                  playlistName: state.playlists[index].name,
+                  audioService: audioService,
+                ),
+                isLoading: state.playlistLoadingName == state.playlists[index].name,
+              ),
+            );
+          }),
+          itemCount: state.playlists.length,
+          physics: const AlwaysScrollableScrollPhysics(),
         );
-      }),
-      itemCount: state.playlists.length,
-      physics: const AlwaysScrollableScrollPhysics(),
+      },
     );
   }
 }

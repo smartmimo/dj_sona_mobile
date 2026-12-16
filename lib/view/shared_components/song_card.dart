@@ -36,6 +36,11 @@ class SongCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<AppStateCubit, AppState>(
       bloc: _appStateCubit,
+      // Only connectivity (playability) and the playlist contents (like state)
+      // affect this card; other state changes should not rebuild every card.
+      buildWhen: (previous, current) =>
+          previous.connectivityResult != current.connectivityResult ||
+          previous.playlistsAndLikedSongs != current.playlistsAndLikedSongs,
       builder: (context, state) {
         return CardLayout(
           padding: EdgeInsets.zero,

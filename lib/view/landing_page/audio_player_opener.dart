@@ -27,6 +27,7 @@ class _AudioPlayerOpenerState extends State<AudioPlayerOpener> {
   StreamSubscription<MediaItem?>? _mediaItemSub;
   StreamSubscription<PlaybackState>? _playbackStateSub;
   Timer? _shakeTimer;
+  Timer? _positionTicker;
 
   MediaItem? _mediaItem;
   PlaybackState? _playbackState;
@@ -49,6 +50,7 @@ class _AudioPlayerOpenerState extends State<AudioPlayerOpener> {
     });
     _playbackStateSub = _audioService.playbackState.stream.listen((state) {
       if (mounted) setState(() => _playbackState = state);
+      _syncPositionTicker();
     });
   }
 
@@ -57,7 +59,40 @@ class _AudioPlayerOpenerState extends State<AudioPlayerOpener> {
     _mediaItemSub?.cancel();
     _playbackStateSub?.cancel();
     _shakeTimer?.cancel();
+    _positionTicker?.cancel();
     super.dispose();
+  }
+
+  // PlaybackState.position is an extrapolated snapshot (updatePosition +
+  // elapsed wall time) that is only re-evaluated when this widget rebuilds.
+  // The playbackState stream is piped from just_audio's playbackEventStream,
+  // but on Android that stream is driven by ExoPlayer's buffer watcher,
+  // which only sends an event when the buffered position changes: events
+  // flow while the download buffer is growing (song start, catch-up after a
+  // stall) — which is why the time ticks steadily right after a song starts
+  // — but stop once the buffer saturates and the playhead moves through
+  // already-buffered data, freezing the displayed time until an unrelated
+  // rebuild (shake animation, song skip) re-evaluates the projection.
+  // just_audio's real periodic ticker is positionStream, which this app
+  // never subscribes to. This timer rebuilds once per second while playing
+  // so the time and progress bar keep advancing regardless of buffer
+  // dynamics. The service is deliberately not fed high-frequency
+  // PlaybackStates: every add would flood the Android notification.
+  void _syncPositionTicker() {
+    // Only tick during steady playback: while buffering/loading the real
+    // position is frozen and the extrapolation would over-report; the next
+    // discrete event (buffering ended) emits a fresh state that corrects
+    // the display, and pausing stops the tick so the time stays put.
+    final bool shouldTick = _playbackState?.playing == true &&
+        _playbackState?.processingState == AudioProcessingState.ready;
+    if (shouldTick) {
+      _positionTicker ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      _positionTicker?.cancel();
+      _positionTicker = null;
+    }
   }
 
   // --- Gesture handling ---

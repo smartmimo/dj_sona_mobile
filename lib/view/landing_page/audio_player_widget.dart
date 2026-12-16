@@ -405,6 +405,8 @@ class AudioPlayerWidget extends StatelessWidget {
         ),
         BlocBuilder<AppStateCubit, AppState>(
           bloc: _appStateCubit,
+          // The heart only depends on the liked songs list.
+          buildWhen: (previous, current) => previous.playlistsAndLikedSongs != current.playlistsAndLikedSongs,
           builder: (context, state) {
             final bool isSongLiked = _appStateCubit.isSongLiked(SongItem.fromMediaItem(mediaItem));
 

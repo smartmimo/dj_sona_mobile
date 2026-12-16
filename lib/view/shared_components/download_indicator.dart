@@ -45,6 +45,9 @@ class _DownloadIndicatorState extends State<DownloadIndicator> {
   Widget build(BuildContext context) {
     return BlocListener<AppStateCubit, AppState>(
       bloc: widget.appStateCubit,
+      // The listener only reads the playlist contents; other state emits
+      // (colors, connectivity, ...) should not trigger a setState here.
+      listenWhen: (previous, current) => previous.playlistsAndLikedSongs != current.playlistsAndLikedSongs,
       listener: (_, state) {
         if (_downloadState != DownloadState.inProgress) {
           setState(() {

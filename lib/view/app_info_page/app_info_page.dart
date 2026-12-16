@@ -95,8 +95,11 @@ class AppInfoPage extends StatelessWidget {
         ),
         DeleteButton(
           text: "Clear all space",
-          onPressed: () {
-            _localStorageManager.clearDownloads();
+          onPressed: () async {
+            // clearDownloads is async now: await it before refreshing app
+            // state so the used-space figures are recomputed only after the
+            // files are actually gone.
+            await _localStorageManager.clearDownloads();
             _appStateCubit.init();
           },
           isDisabled: usedSpaceByDownloads == 0,

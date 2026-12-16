@@ -50,12 +50,23 @@ class LandingPage extends StatelessWidget {
                       Positioned(
                         bottom: 4,
                         left: 4,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _getCurrentPlaylistSticker(context),
-                            if (_audioPlayerService.mediaItem.value != null) _getQueueItemsSticker(context),
-                          ].withVerticalElementsSpacing(2),
+                        // StreamBuilder so the stickers refresh as soon as the
+                        // current track changes: mediaItem.value used to be
+                        // read during build with no listener attached, leaving
+                        // the stickers stale until something else rebuilt the page.
+                        child: StreamBuilder<MediaItem?>(
+                          stream: _audioPlayerService.mediaItem,
+                          initialData: _audioPlayerService.mediaItem.value,
+                          builder: (context, snapshot) {
+                            final MediaItem? currentItem = snapshot.data;
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _getCurrentPlaylistSticker(context, currentItem),
+                                if (currentItem != null) _getQueueItemsSticker(context),
+                              ].withVerticalElementsSpacing(2),
+                            );
+                          },
                         ),
                       ),
                       Positioned(
@@ -85,14 +96,16 @@ class LandingPage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: List<Widget>.from(
-                  MenuItemsManager.menuItems.where((MenuItem item) => item.isVisible).map(
-                        (item) => _getMenuItem(
+                  // asMap().entries keeps each item's original index instead of
+                  // running an O(n) indexOf per visible item.
+                  MenuItemsManager.menuItems.asMap().entries.where((entry) => entry.value.isVisible).map(
+                        (entry) => _getMenuItem(
                           textTheme,
                           tabsRouter,
-                          MenuItemsManager.menuItems.indexOf(item),
-                          text: item.text,
-                          icon: item.icon,
-                          activeIcon: item.activeIcon,
+                          entry.key,
+                          text: entry.value.text,
+                          icon: entry.value.icon,
+                          activeIcon: entry.value.activeIcon,
                         ),
                       ),
                 ),
@@ -151,9 +164,10 @@ class LandingPage extends StatelessWidget {
     );
   }
 
-  Container _getCurrentPlaylistSticker(BuildContext context) {
-    final item = _audioPlayerService.mediaItem;
-    if (item.value == null || StringUtils.isEmpty(item.value!.artist)) return Container();
+  // Takes the current item as a parameter: the caller now rebuilds through a
+  // StreamBuilder on mediaItem instead of reading mediaItem.value during build.
+  Container _getCurrentPlaylistSticker(BuildContext context, MediaItem? item) {
+    if (item == null || StringUtils.isEmpty(item.artist)) return Container();
     return Container(
       alignment: Alignment.center,
       height: 20,
@@ -164,7 +178,7 @@ class LandingPage extends StatelessWidget {
       ),
       padding: StyleConstants.edgeInsetsH8,
       child: Text(
-        item.value!.artist!,
+        item.artist!,
         style: Theme.of(context).textTheme.bodyS.copyWith(
               color: ColorConstants.white,
               height: 1,

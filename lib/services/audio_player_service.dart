@@ -23,6 +23,13 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
   final LocalStorageManager _localStorageManager = serviceLocator.get<LocalStorageManager>();
   final AppStateCubit _appStateCubit = serviceLocator.get<AppStateCubit>();
   static const int _maxSpotifyTracksInQueue = 3;
+
+  // Bumped whenever playback starts fresh (single song, playlist session,
+  // stop) and whenever a new autoplay begins, so an in-flight
+  // autoPlayFromCurrentItem can detect that it is stale and abort instead of
+  // wiping the new queue with clearQueue().
+  int _autoplayGeneration = 0;
+
   AudioPlayerService() {
     audioPlayer.playbackEventStream.map(_transformEvent).pipe(playbackState);
     mediaItem.listen((value) {
@@ -64,6 +71,10 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
   }
 
   Future<MediaItemWrapper> playSong(SongItem songItem) async {
+    // Invalidate any in-flight autoplay before the queue is reset below: a
+    // stale autoplay resuming after an await would clearQueue() over this song.
+    _autoplayGeneration++;
+
     final MediaItemWrapper item = await _getMediaItemFromSongItem(songItem);
 
     _setAudioSource(_getAudioSourceFromUrl(item.extras.streamUrl));
@@ -230,6 +241,9 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
     if (items.isEmpty) return;
 
     _cancelSession();
+    // Same invalidation as playSong: the session replaces whatever the queue
+    // was doing, so an in-flight autoplay must not resume over it.
+    _autoplayGeneration++;
     clearQueue();
     queueTitle.value = playlistName;
 
@@ -411,7 +425,14 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
   Future<void> seek(Duration position) => audioPlayer.seek(position);
 
   @override
-  Future<void> stop() => audioPlayer.stop();
+  Future<void> stop() async {
+    await audioPlayer.stop();
+    // Tear down the active playlist session so its queue listeners and any
+    // in-flight fill cannot keep refilling the queue after a stop.
+    _cancelSession();
+    // Invalidate any in-flight autoplay for the same reason.
+    _autoplayGeneration++;
+  }
 
   @override
   Future<void> skipToNext() async {
@@ -468,7 +489,11 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
     if (s == null) return;
 
     s.version++; // invalidate in-flight fills
-    s.filling = false;
+    // Keep refills locked while the reorder below runs: the queue.add() below
+    // fires the session's queue listener synchronously (BehaviorSubject), and
+    // with filling=false it would start a refill against the stale pending
+    // order, corrupting the new order once that refill resumes after its await.
+    s.filling = true;
 
     // Remove queued-but-unplayed items (they stay memoized, so re-adding is free).
     final dropIds = {
@@ -492,6 +517,8 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
       anchor: s.current ?? 0,
     );
 
+    // Reorder is done: unlock refills and top the queue back up in the new order.
+    s.filling = false;
     await _fill(s, s.maxQueued ?? s.itemCount, firstBatch: 1);
   }
 
@@ -590,7 +617,12 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
   }
 
   void autoPlayFromCurrentItem(MediaItem currentItem) async {
+    // Take a generation token: if a newer playback started while the awaits
+    // below are in flight (playSong/_playSource/stop, or a newer autoplay),
+    // this call must abort instead of interleaving stale items into the queue.
+    final int generation = ++_autoplayGeneration;
     final List<String> relatedVideoIds = await _searchApiProvider.getRelatedVideosFromId(currentItem.id);
+    if (generation != _autoplayGeneration) return; // newer playback started while fetching
     if (relatedVideoIds.isEmpty) return;
 
     clearQueue();
@@ -599,6 +631,9 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
       try {
         final AudioOnlyStreamInfo audioStreamInfo = await YoutubeUtils.getAudioStreamFromVideoId(videoId);
         final Video videoDetails = await YoutubeUtils.getVideoDatafromId(videoId);
+
+        // A newer playback started while this video was resolving: stop filling.
+        if (generation != _autoplayGeneration) return;
 
         final MediaItemWrapper item = MediaItemWrapper(
           id: videoId,

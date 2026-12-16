@@ -34,6 +34,11 @@ class PlaylistScreenPage extends StatelessWidget {
   Widget build(context) {
     return BlocBuilder<AppStateCubit, AppState>(
       bloc: _appStateCubit,
+      // The page only renders this playlist's contents and its loading state;
+      // theme/connectivity changes are handled by nested widgets.
+      buildWhen: (previous, current) =>
+          previous.playlistsAndLikedSongs != current.playlistsAndLikedSongs ||
+          previous.playlistLoadingName != current.playlistLoadingName,
       builder: _mapStateToWidget,
     );
   }

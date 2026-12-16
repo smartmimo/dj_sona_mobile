@@ -77,7 +77,9 @@ class DownloaderApiProvider {
         },
       );
 
-      _localStorageManager.saveSongToDownloads(mediaItem.id, response.data!);
+      // Awaited: the file hits disk before the next song starts downloading,
+      // and the in-memory indexes stay accurate for progress reporting.
+      await _localStorageManager.saveSongToDownloads(mediaItem.id, response.data!);
     }
 
     onDone();

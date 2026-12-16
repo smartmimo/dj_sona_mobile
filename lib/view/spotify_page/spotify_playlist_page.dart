@@ -29,8 +29,8 @@ import 'package:djsona_mobile/view/spotify_page/spotify_import_dialog.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-class SpotifyPlaylistPage extends StatelessWidget {
-  SpotifyPlaylistPage({
+class SpotifyPlaylistPage extends StatefulWidget {
+  const SpotifyPlaylistPage({
     super.key,
     required this.spotifyCubit,
     required this.playlist,
@@ -38,6 +38,16 @@ class SpotifyPlaylistPage extends StatelessWidget {
 
   final SpotifyCubit spotifyCubit;
   final SpotifyPlaylist playlist;
+
+  // Kept on the widget class because _TrackCover (a separate widget below)
+  // reads it for its cover size.
+  static const double _trackPictureSize = 48;
+
+  @override
+  State<SpotifyPlaylistPage> createState() => _SpotifyPlaylistPageState();
+}
+
+class _SpotifyPlaylistPageState extends State<SpotifyPlaylistPage> {
   final _scroll = ScrollController();
 
   final AppStateCubit _appStateCubit = serviceLocator.get<AppStateCubit>();
@@ -46,12 +56,29 @@ class SpotifyPlaylistPage extends StatelessWidget {
   static const double _textFieldIconsSize = 18;
   static const double _textFieldHeight = 40;
   static final TextEditingController _textController = TextEditingController();
-  static const double _trackPictureSize = 48;
   static const bool _importEnabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Kick off the track fetch once per page instance. It used to run as a
+    // cascade side effect inside build(), which re-fetched the tracks on
+    // every rebuild (getPlaylistTracks only short-circuits while a fetch for
+    // the same playlist is already in flight).
+    widget.spotifyCubit.getPlaylistTracks(widget.playlist.id);
+  }
+
+  @override
+  void dispose() {
+    // The scroll controller is owned by this State now, so it can be disposed.
+    _scroll.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocProvider.value(
-      value: spotifyCubit..getPlaylistTracks(playlist.id),
+      value: widget.spotifyCubit,
       child: BlocBuilder<SpotifyCubit, SpotifyState>(
         buildWhen: (prev, curr) =>
             prev.playlistTracks != curr.playlistTracks ||
@@ -153,12 +180,12 @@ class SpotifyPlaylistPage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              playlist.name,
+              widget.playlist.name,
               style: Theme.of(context).textTheme.bodyXLBold.copyWith(color: ColorConstants.white),
               overflow: TextOverflow.ellipsis,
             ),
             Text(
-              "${state.playlistTracksStatus == PlaylistTracksStatus.loaded ? state.playlistTracks.length : playlist.totalTracks} songs${state.playlistTracksStatus == PlaylistTracksStatus.partially_loaded ? " (Loaded ${state.playlistTracks.length})" : ""}",
+              "${state.playlistTracksStatus == PlaylistTracksStatus.loaded ? state.playlistTracks.length : widget.playlist.totalTracks} songs${state.playlistTracksStatus == PlaylistTracksStatus.partially_loaded ? " (Loaded ${state.playlistTracks.length})" : ""}",
               style: Theme.of(context).textTheme.bodyLBold.copyWith(color: ColorConstants.paleGrey01),
             ),
           ].withVerticalElementsSpacing(4),
@@ -183,7 +210,9 @@ class SpotifyPlaylistPage extends StatelessWidget {
       height: AppBarWidget.leadingSize,
       child: BlocBuilder<AppStateCubit, AppState>(
         bloc: _appStateCubit,
-        builder: (context, state) => state.playlistLoadingName == AppStateCubit.spotifyPlaylistNamePrefix + playlist.name
+        // The button only depends on this playlist's loading state.
+        buildWhen: (previous, current) => previous.playlistLoadingName != current.playlistLoadingName,
+        builder: (context, state) => state.playlistLoadingName == AppStateCubit.spotifyPlaylistNamePrefix + widget.playlist.name
             ? const Center(
                 child: SizedBox(
                   width: 20,
@@ -202,7 +231,7 @@ class SpotifyPlaylistPage extends StatelessWidget {
                     color: ColorConstants.white,
                   ),
                   onPressed: () => _appStateCubit.startSpotifyPlaylist(
-                    playlist: playlist,
+                    playlist: widget.playlist,
                     tracks: spotifyState.playlistTracks,
                     audioService: _audioService,
                   ),
@@ -223,7 +252,7 @@ class SpotifyPlaylistPage extends StatelessWidget {
     final cubit = context.read<SpotifyCubit>();
 
     // Tracks in state may still belong to a previously opened playlist.
-    final isThisPlaylist = state.playlistTracksFor == playlist.id;
+    final isThisPlaylist = state.playlistTracksFor == widget.playlist.id;
     final status = isThisPlaylist ? state.playlistTracksStatus : PlaylistTracksStatus.loading;
 
     switch (status) {
@@ -257,7 +286,7 @@ class SpotifyPlaylistPage extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   FilledButton(
-                    onPressed: () => cubit.getPlaylistTracks(playlist.id),
+                    onPressed: () => cubit.getPlaylistTracks(widget.playlist.id),
                     child: const Text('Retry'),
                   ),
                   FilledButton(
@@ -299,7 +328,7 @@ class SpotifyPlaylistPage extends StatelessWidget {
                             color: ColorConstants.white,
                           ),
                           text: "Import selected",
-                          onPressed: () => _onImportPressed(context, state.selectedTracks, playlist),
+                          onPressed: () => _onImportPressed(context, state.selectedTracks, widget.playlist),
                           isSecondary: true,
                         ),
                       ),
@@ -321,7 +350,7 @@ class SpotifyPlaylistPage extends StatelessWidget {
     final Function(SpotifyTrack) onTap = _importEnabled
         ? (item) => cubit.toggleTrackSelection(item)
         : (item) => _appStateCubit.startSpotifyPlaylist(
-              playlist: playlist,
+              playlist: widget.playlist,
               tracks: state.playlistTracks,
               startAt: state.playlistTracks.indexWhere((SpotifyTrack el) => el.id == item.id),
               audioService: _audioService,
@@ -333,7 +362,7 @@ class SpotifyPlaylistPage extends StatelessWidget {
       buildWhen: (previous, current) => previous.connectivityResult != current.connectivityResult,
       builder: (context, appState) => Expanded(
         child: RefreshIndicator(
-          onRefresh: appState.connectivityResult == ConnectivityResult.none ? Future.value : () => cubit.getPlaylistTracks(playlist.id),
+          onRefresh: appState.connectivityResult == ConnectivityResult.none ? Future.value : () => cubit.getPlaylistTracks(widget.playlist.id),
           child: Scrollbar(
             controller: _scroll,
             interactive: true,

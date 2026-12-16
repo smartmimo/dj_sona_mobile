@@ -24,10 +24,19 @@ class MusicSearchCubit extends Cubit<MusicSearchState> with BlocPresentationMixi
   StreamSubscription<List<SongItem>>? searchStream;
   final Debounce _debounce = Debounce();
 
+  // Signature kept synchronous (onSearchChanged returns it directly): the
+  // history disk read now runs as async I/O and emits as soon as it completes.
   void init() {
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    final List<SongItem> history = await _localStorageManager.listHistory();
+    // The cubit may have been closed while the folder was being read.
+    if (isClosed) return;
     emit(
       state.copyWith(
-        songList: _localStorageManager.listHistory(),
+        songList: history,
         isLoading: false,
         isClearHistoryShown: true,
         searchString: "",
@@ -41,13 +50,17 @@ class MusicSearchCubit extends Cubit<MusicSearchState> with BlocPresentationMixi
     ));
     try {
       await _audioService.playSong(songItem);
-      _localStorageManager.addToHistory(songItem);
+      // Awaited: the history write now completes before the loading flag clears.
+      await _localStorageManager.addToHistory(songItem);
     } catch (e) {
       emitPresentation(SongPlaybackErrorEvent(songItem, e.toString()));
     } finally {
-      emit(state.copyWith(
-        songLoadingId: () => null,
-      ));
+      // The page may have been disposed while the song was starting.
+      if (!isClosed) {
+        emit(state.copyWith(
+          songLoadingId: () => null,
+        ));
+      }
     }
   }
 
@@ -68,9 +81,19 @@ class MusicSearchCubit extends Cubit<MusicSearchState> with BlocPresentationMixi
     );
   }
 
-  void clearHistory() {
-    _localStorageManager.clearHistory();
+  Future<void> clearHistory() async {
+    // Awaited so init() reloads an already-cleared folder.
+    await _localStorageManager.clearHistory();
     init();
+  }
+
+  @override
+  Future<void> close() {
+    // Cancel any in-flight search and the pending debounce timer so nothing
+    // can emit on an already-closed cubit.
+    searchStream?.cancel();
+    _debounce.dispose();
+    return super.close();
   }
 }
 

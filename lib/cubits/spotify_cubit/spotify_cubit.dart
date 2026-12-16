@@ -166,6 +166,9 @@ class SpotifyCubit extends Cubit<SpotifyState> {
 
   Future<void> loadPlaylists() async {
     // throw "zaba";
+    final List<SpotifyEntry> fetchedEntities = await _spotifyWebviewApiProvider.getData();
+    // The cubit may have been closed while the fetch was in flight.
+    if (isClosed) return;
     emit(state.copyWith(entities: [
       SpotifyPlaylist(
         id: AppConstants.likedSongsPlaylistId,
@@ -175,7 +178,7 @@ class SpotifyCubit extends Cubit<SpotifyState> {
         owner: state.userDetails,
         addedAt: DateTime(1970),
       ),
-      ...await _spotifyWebviewApiProvider.getData(),
+      ...fetchedEntities,
     ], playlistsStatus: PlaylistsStatus.loaded));
   }
 
@@ -192,9 +195,12 @@ class SpotifyCubit extends Cubit<SpotifyState> {
           selectedTracks: const [],
         ));
       }
-      emit(
-          state.copyWith(playlistTracks: await _spotifyWebviewApiProvider.getPlaylistTracks(uri), playlistTracksStatus: PlaylistTracksStatus.loaded));
+      final List<SpotifyTrack> tracks = await _spotifyWebviewApiProvider.getPlaylistTracks(uri);
+      // The cubit may have been closed while the fetch was in flight.
+      if (isClosed) return;
+      emit(state.copyWith(playlistTracks: tracks, playlistTracksStatus: PlaylistTracksStatus.loaded));
     } on Exception {
+      if (isClosed) return;
       emit(state.copyWith(playlistTracks: const [], playlistTracksStatus: PlaylistTracksStatus.failure));
     }
   }
@@ -231,7 +237,20 @@ class SpotifyCubit extends Cubit<SpotifyState> {
     const FlutterSecureStorage secureStorage = FlutterSecureStorage();
     secureStorage.delete(key: _SPOTIFY_HEADERS_KEY);
     secureStorage.delete(key: _SPOTIFY_REQUEST_URL_KEY);
-    emit(state.copyWith(isLoggedIn: false, userDetails: null, accessToken: null));
+    // copyWith ignores null arguments (each falls back to the current value),
+    // so the previous emit left userDetails/accessToken populated after
+    // logout. Build the state directly to clear exactly those fields while
+    // keeping the rest of the session data intact.
+    emit(SpotifyState(
+      entities: state.entities,
+      playlistsStatus: state.playlistsStatus,
+      playlistFilters: state.playlistFilters,
+      playlistTracksFor: state.playlistTracksFor,
+      playlistTracks: state.playlistTracks,
+      playlistTracksStatus: state.playlistTracksStatus,
+      trackSearchQuery: state.trackSearchQuery,
+      selectedTracks: state.selectedTracks,
+    ));
   }
 
   @Deprecated("spotify api no longer used, we force our way in now")
@@ -378,10 +397,12 @@ class SpotifyCubit extends Cubit<SpotifyState> {
 
   List<SpotifyTrack> getFilteredTracks() {
     if (StringUtils.isEmpty(state.trackSearchQuery)) return state.playlistTracks;
+    // Lowercase the query once instead of once per track per field.
+    final String query = state.trackSearchQuery!.toLowerCase();
     return state.playlistTracks
         .where((track) =>
-            (track.name.toLowerCase().contains(state.trackSearchQuery!.toLowerCase())) ||
-            (track.artistNames.toLowerCase().contains(state.trackSearchQuery!.toLowerCase())))
+            (track.name.toLowerCase().contains(query)) ||
+            (track.artistNames.toLowerCase().contains(query)))
         .toList();
   }
 
@@ -402,7 +423,8 @@ class SpotifyCubit extends Cubit<SpotifyState> {
   }
 
   bool isSelected(SpotifyTrack track) {
-    return state.selectedTracks.where((el) => el.id == track.id).isNotEmpty;
+    // any() short-circuits on the first match instead of scanning the whole list.
+    return state.selectedTracks.any((el) => el.id == track.id);
   }
 
   void selectItems(List<SpotifyTrack> tracks) {
