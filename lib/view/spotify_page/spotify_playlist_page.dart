@@ -15,6 +15,7 @@ import 'package:djsona_mobile/types/song_item.dart';
 import 'package:djsona_mobile/types/spotify_playlist.dart';
 import 'package:djsona_mobile/types/spotify_track.dart';
 import 'package:djsona_mobile/utils/image_utils.dart';
+import 'package:djsona_mobile/utils/responsive/responsive.dart';
 import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:djsona_mobile/utils/theme_utils/elements_spacing_extension.dart';
 import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
@@ -24,6 +25,7 @@ import 'package:djsona_mobile/view/shared_components/loading_widget.dart';
 import 'package:djsona_mobile/view/shared_components/network_img.dart';
 import 'package:djsona_mobile/view/shared_components/now_playing_bars.dart';
 import 'package:djsona_mobile/view/shared_components/popup_dialog_layout.dart';
+import 'package:djsona_mobile/view/shared_components/responsive/max_width_box.dart';
 import 'package:djsona_mobile/view/shared_components/txt_field.dart';
 import 'package:djsona_mobile/view/spotify_page/spotify_import_dialog.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -92,10 +94,12 @@ class _SpotifyPlaylistPageState extends State<SpotifyPlaylistPage> {
   }
 
   Widget _mapStateToWidget(BuildContext context, SpotifyState state) {
+    final ResponsiveMetrics metrics = context.responsive;
     return Scaffold(
       backgroundColor: ImageUtils.lightenColor(Theme.of(context).colorScheme.secondary, 0.6),
       resizeToAvoidBottomInset: false,
       appBar: AppBarWidget(
+        height: metrics.appBarHeight,
         leading: _getAppBarIcon(context, state),
         content: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -118,7 +122,17 @@ class _SpotifyPlaylistPageState extends State<SpotifyPlaylistPage> {
         ),
         child: Material(
           type: MaterialType.transparency,
-          child: _getContent(context, state),
+          // Capped and guttered here rather than inside each branch, so the
+          // loading, failure and track-list states all share one width. The
+          // track rows stay a single-column table (as on Spotify itself) rather
+          // than becoming a grid: they are columns of a table, not cards.
+          child: MaxWidthBox(
+            maxWidth: metrics.contentMaxWidth,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: metrics.pagePadding),
+              child: _getContent(context, state),
+            ),
+          ),
         ),
       ),
     );
@@ -399,7 +413,9 @@ class _SpotifyPlaylistPageState extends State<SpotifyPlaylistPage> {
 
   Widget _getSearchField(BuildContext context, SpotifyState state, PlaylistTracksStatus status) {
     return Padding(
-      padding: StyleConstants.edgeInsetsTH8,
+      // Horizontal gutter comes from the page wrapper; only the top offset and
+      // the gap to the list below are left to the search field itself.
+      padding: const EdgeInsets.only(top: 8),
       child: TxtFormField(
         controller: _textController,
         hintText: "By name or artist",

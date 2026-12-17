@@ -11,11 +11,14 @@ import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/types/playlist.dart';
 import 'package:djsona_mobile/types/song_item.dart';
 import 'package:djsona_mobile/utils/image_utils.dart';
+import 'package:djsona_mobile/utils/responsive/responsive.dart';
 import 'package:djsona_mobile/utils/theme_utils/elements_spacing_extension.dart';
 import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
 import 'package:djsona_mobile/view/shared_components/appbar_widget.dart';
 import 'package:djsona_mobile/view/shared_components/download_indicator.dart';
 import 'package:djsona_mobile/view/shared_components/loading_widget.dart';
+import 'package:djsona_mobile/view/shared_components/responsive/max_width_box.dart';
+import 'package:djsona_mobile/view/shared_components/responsive/responsive_card_list.dart';
 import 'package:djsona_mobile/view/shared_components/song_card.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -48,6 +51,7 @@ class PlaylistScreenPage extends StatelessWidget {
       backgroundColor: ImageUtils.lightenColor(Theme.of(context).colorScheme.secondary, 0.6),
       resizeToAvoidBottomInset: false,
       appBar: AppBarWidget(
+        height: context.responsive.appBarHeight,
         content: _getAppBarContent(context, state),
         leading: _getAppBarLeading(context),
       ),
@@ -69,19 +73,33 @@ class PlaylistScreenPage extends StatelessWidget {
 
   Widget _getSongList(BuildContext context, AppState state) {
     final List<SongItem> songList = _appStateCubit.getPlaylistSongs(playlistName: playlistName);
+    final ResponsiveMetrics metrics = context.responsive;
+    // Read once per build rather than per item: queueTitle is a ValueNotifier
+    // and the StreamBuilder below only repaints when the media item changes.
+    final bool isThisPlaylistPlaying = audioService.queueTitle.value == playlistName;
 
     return StreamBuilder<MediaItem?>(
       stream: audioService.mediaItem,
       builder: (context, snapshot) {
         final MediaItem? currentlyPlaying = snapshot.data;
-        return ListView.builder(
-          padding: StyleConstants.edgeInsetsT16,
-          itemBuilder: ((context, index) {
-            return Padding(
-              padding: StyleConstants.edgeInsetsB16,
-              child: SongCard(
+        // One column on a phone, a grid from tablet up. The cards drop their
+        // own horizontal margin here so the list owns the gutter and the
+        // between-card spacing instead of adding it on top of the card's.
+        return MaxWidthBox(
+          maxWidth: metrics.contentMaxWidth,
+          child: ResponsiveCardList(
+            padding: EdgeInsets.fromLTRB(
+              metrics.pagePadding,
+              metrics.pagePadding,
+              metrics.pagePadding,
+              metrics.cardSpacing,
+            ),
+            itemCount: songList.length,
+            itemBuilder: (context, index) {
+              return SongCard(
                 songItem: songList[index],
-                isCurrentlyPlaying: audioService.queueTitle.value == playlistName && currentlyPlaying?.id == songList[index].id,
+                margin: EdgeInsets.zero,
+                isCurrentlyPlaying: isThisPlaylistPlaying && currentlyPlaying?.id == songList[index].id,
                 isLoading: false,
                 onPressed: state.playlistLoadingName == playlistName
                     ? null
@@ -90,11 +108,9 @@ class PlaylistScreenPage extends StatelessWidget {
                           startAt: index,
                           audioService: audioService,
                         ),
-              ),
-            );
-          }),
-          itemCount: songList.length,
-          physics: const AlwaysScrollableScrollPhysics(),
+              );
+            },
+          ),
         );
       },
     );

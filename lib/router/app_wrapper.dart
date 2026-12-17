@@ -63,6 +63,7 @@ class AppWrapper extends StatelessWidget {
           primary: state.isSpotifyPage ? ColorConstants.spotifyGreen : state.primaryColor,
           secondary: state.isSpotifyPage ? ColorConstants.white : state.secondaryColor,
         ),
+        fontFamily: "DiGrotesk",
       ),
       duration: const Duration(milliseconds: 500),
       curve: Curves.easeInOut,

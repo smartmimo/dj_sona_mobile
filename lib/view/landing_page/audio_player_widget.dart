@@ -2,6 +2,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:djsona_mobile/constants/color_constants.dart';
 import 'package:djsona_mobile/constants/icon_constants.dart';
+import 'package:djsona_mobile/constants/layout_constants.dart';
 import 'package:djsona_mobile/constants/style_constants.dart';
 import 'package:djsona_mobile/cubits/app_state_cubit/app_state.dart';
 import 'package:djsona_mobile/cubits/app_state_cubit/app_state_cubit.dart';
@@ -12,7 +13,6 @@ import 'package:djsona_mobile/types/song_item.dart';
 import 'package:djsona_mobile/utils/theme_utils/elements_spacing_extension.dart';
 import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
 import 'package:djsona_mobile/view/landing_page/audio_player_opener.dart';
-import 'package:djsona_mobile/view/landing_page/landing_page.dart';
 import 'package:djsona_mobile/view/landing_page/seeker_widget.dart';
 import 'package:djsona_mobile/view/shared_components/add_song_to_playlist_widget.dart';
 import 'package:djsona_mobile/view/shared_components/network_img.dart';
@@ -35,7 +35,7 @@ class AudioPlayerWidget extends StatelessWidget {
   static const double _heightToMini = 100;
   static const double _imageHeightOffset = 70;
 
-  bool _isDragging(double currentHeight) => currentHeight > LandingPage.bottomBarHeight && currentHeight < AudioPlayerOpener.openedBoxHeight;
+  bool _isDragging(double currentHeight) => currentHeight > LayoutConstants.playerCollapsedHeight && currentHeight < AudioPlayerOpener.openedBoxHeight;
   bool _isMiniWidget(double currentHeight) => currentHeight < _heightToMini;
 
   @override
@@ -48,7 +48,7 @@ class AudioPlayerWidget extends StatelessWidget {
       builder: (BuildContext context, BoxConstraints constraints) {
         double currentHeight = constraints.maxHeight;
         return Container(
-          height: LandingPage.bottomBarHeight,
+          height: LayoutConstants.playerCollapsedHeight,
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.primary,
             borderRadius: StyleConstants.radiusTlTr12,

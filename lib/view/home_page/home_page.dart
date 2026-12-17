@@ -11,9 +11,12 @@ import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/utils/image_utils.dart';
 import 'package:djsona_mobile/utils/local_storage_manager.dart';
 import 'package:djsona_mobile/utils/string_utils.dart';
+import 'package:djsona_mobile/utils/responsive/responsive.dart';
 import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
 import 'package:djsona_mobile/view/home_page/search_appbar.dart';
 import 'package:djsona_mobile/view/shared_components/appbar_widget.dart';
+import 'package:djsona_mobile/view/shared_components/responsive/max_width_box.dart';
+import 'package:djsona_mobile/view/shared_components/responsive/responsive_card_list.dart';
 import 'package:djsona_mobile/view/shared_components/snack_bar_widget.dart';
 import 'package:djsona_mobile/view/shared_components/song_card.dart';
 import 'package:material_ui/material_ui.dart';
@@ -67,6 +70,7 @@ class HomePage extends StatelessWidget {
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       floatingActionButton: state.isClearHistoryShown ? _getClearHistoryButton(context) : null,
       appBar: AppBarWidget(
+        height: context.responsive.appBarHeight,
         content: SearchAppbar(
           onChanged: cubit.onSearchChanged,
           isLoading: state.isLoading,
@@ -123,25 +127,34 @@ class HomePage extends StatelessWidget {
 
   Widget _getSongList(BuildContext context, MusicSearchState state) {
     final cubit = BlocProvider.of<MusicSearchCubit>(context);
+    final ResponsiveMetrics metrics = context.responsive;
     return StreamBuilder<MediaItem?>(
       stream: audioService.mediaItem,
       builder: (context, snapshot) {
         final MediaItem? currentlyPlaying = snapshot.data;
-        return ListView.builder(
-          padding: StyleConstants.edgeInsetsT16,
-          itemBuilder: ((context, index) {
-            return Padding(
-              padding: StyleConstants.edgeInsetsB16,
-              child: SongCard(
+        // One column on a phone, a grid from tablet up. The cards drop their
+        // own horizontal margin here so the list owns the gutter and the
+        // between-card spacing instead of adding it on top of the card's.
+        return MaxWidthBox(
+          maxWidth: metrics.contentMaxWidth,
+          child: ResponsiveCardList(
+            padding: EdgeInsets.fromLTRB(
+              metrics.pagePadding,
+              metrics.pagePadding,
+              metrics.pagePadding,
+              metrics.cardSpacing,
+            ),
+            itemCount: state.songList.length,
+            itemBuilder: (context, index) {
+              return SongCard(
                 songItem: state.songList[index],
+                margin: EdgeInsets.zero,
                 isCurrentlyPlaying: currentlyPlaying?.id == state.songList[index].id,
                 isLoading: state.songLoadingId == state.songList[index].id,
                 onPressed: state.songLoadingId == null ? () => cubit.onSongPressed(state.songList[index]) : null,
-              ),
-            );
-          }),
-          itemCount: state.songList.length,
-          physics: const AlwaysScrollableScrollPhysics(),
+              );
+            },
+          ),
         );
       },
     );

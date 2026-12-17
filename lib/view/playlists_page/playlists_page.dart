@@ -8,12 +8,15 @@ import 'package:djsona_mobile/router/app_router.dart';
 import 'package:djsona_mobile/services/audio_player_service.dart';
 import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/utils/image_utils.dart';
+import 'package:djsona_mobile/utils/responsive/responsive.dart';
 import 'package:djsona_mobile/utils/theme_utils/elements_spacing_extension.dart';
 import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
 import 'package:djsona_mobile/view/shared_components/add_playlist_widget.dart';
 import 'package:djsona_mobile/view/shared_components/appbar_widget.dart';
 import 'package:djsona_mobile/view/shared_components/playlist_card.dart';
 import 'package:djsona_mobile/view/shared_components/popup_dialog_layout.dart';
+import 'package:djsona_mobile/view/shared_components/responsive/max_width_box.dart';
+import 'package:djsona_mobile/view/shared_components/responsive/responsive_card_list.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -39,7 +42,10 @@ class PlaylistsPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: ImageUtils.lightenColor(Theme.of(context).colorScheme.secondary, 0.6),
       resizeToAvoidBottomInset: false,
-      appBar: AppBarWidget(content: _getAppBarContent(context, state)),
+      appBar: AppBarWidget(
+        height: context.responsive.appBarHeight,
+        content: _getAppBarContent(context, state),
+      ),
       body: Container(
         width: double.infinity,
         height: double.infinity,
@@ -121,7 +127,8 @@ class PlaylistsPage extends StatelessWidget {
     );
   }
 
-  Widget _getContent(context, AppState state) {
+  Widget _getContent(BuildContext context, AppState state) {
+    final ResponsiveMetrics metrics = context.responsive;
     // StreamBuilder on queueTitle so the "now playing" highlight refreshes when
     // playback starts or is cleared: reading queueTitle.value during build had
     // no listener attached and could go stale — e.g. playing a single song from
@@ -131,13 +138,23 @@ class PlaylistsPage extends StatelessWidget {
       initialData: audioService.queueTitle.value,
       builder: (context, snapshot) {
         final String playingPlaylistName = snapshot.data ?? "";
-        return ListView.builder(
-          padding: StyleConstants.edgeInsetsT16,
-          itemBuilder: ((context, index) {
-            return Padding(
-              padding: StyleConstants.edgeInsetsB16,
-              child: PlaylistCard(
+        // One column on a phone, a grid from tablet up. The cards drop their
+        // own horizontal margin here so the list owns the gutter and the
+        // between-card spacing instead of adding it on top of the card's.
+        return MaxWidthBox(
+          maxWidth: metrics.contentMaxWidth,
+          child: ResponsiveCardList(
+            padding: EdgeInsets.fromLTRB(
+              metrics.pagePadding,
+              metrics.pagePadding,
+              metrics.pagePadding,
+              metrics.cardSpacing,
+            ),
+            itemCount: state.playlists.length,
+            itemBuilder: (context, index) {
+              return PlaylistCard(
                 playlist: state.playlists[index],
+                margin: EdgeInsets.zero,
                 isCurrentlyPlaying: playingPlaylistName == state.playlists[index].name,
                 onPressed: () {
                   context.navigateTo(
@@ -151,11 +168,9 @@ class PlaylistsPage extends StatelessWidget {
                   audioService: audioService,
                 ),
                 isLoading: state.playlistLoadingName == state.playlists[index].name,
-              ),
-            );
-          }),
-          itemCount: state.playlists.length,
-          physics: const AlwaysScrollableScrollPhysics(),
+              );
+            },
+          ),
         );
       },
     );

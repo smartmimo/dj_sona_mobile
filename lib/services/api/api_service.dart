@@ -1,8 +1,6 @@
-import 'dart:io';
-
-import 'package:dio/io.dart';
-import 'package:djsona_mobile/constants/app_constants.dart';
 import 'package:dio/dio.dart';
+import 'package:djsona_mobile/constants/app_constants.dart';
+import 'package:djsona_mobile/services/api/http_client_adapter.dart';
 import 'package:djsona_mobile/services/api/request_interceptor.dart';
 
 class ApiService {
@@ -15,14 +13,10 @@ class ApiService {
   static const Duration _connectTimeout = Duration(milliseconds: 30000);
   static const Duration _receiveTimeout = Duration(milliseconds: 30000);
 
-  final dio = Dio()
-    ..httpClientAdapter = IOHttpClientAdapter(
-      createHttpClient: () {
-        return HttpClient()
-          ..maxConnectionsPerHost = 100
-          ..idleTimeout = const Duration(seconds: 30);
-      },
-    );
+  // The adapter comes from a conditional export, so this file never imports
+  // `dart:io` or names `IOHttpClientAdapter` — both compile on web but throw
+  // at runtime there. See http_client_adapter.dart.
+  final dio = Dio()..httpClientAdapter = createHttpClientAdapter();
   void init() {
     dio.interceptors.add(RequestInterceptor());
     dio.options.connectTimeout = _connectTimeout;

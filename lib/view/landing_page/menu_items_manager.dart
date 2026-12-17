@@ -44,7 +44,9 @@ abstract class MenuItemsManager {
     IconConstants.spotifyFilled,
     const SpotifyTabRoute(),
   );
-  static final _appInfo = MenuItem(
+  // Public because the desktop sidebar lists it in its footer rather than in
+  // the main nav group; `isVisible` still keeps it out of the mobile bottom bar.
+  static final MenuItem appInfo = MenuItem(
     "Info",
     IconConstants.info,
     IconConstants.infoFilled,
@@ -52,5 +54,5 @@ abstract class MenuItemsManager {
     isVisible: false,
   );
 
-  static final List<MenuItem> menuItems = [_homePage, _playlists, _likedSongs, spotify, _appInfo];
+  static final List<MenuItem> menuItems = [_homePage, _playlists, _likedSongs, spotify, appInfo];
 }

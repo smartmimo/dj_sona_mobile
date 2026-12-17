@@ -10,13 +10,16 @@ import 'package:djsona_mobile/services/search_api_provider.dart';
 import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/services/spotify_webview_api_provider.dart';
 import 'package:djsona_mobile/utils/image_utils.dart';
+import 'package:djsona_mobile/utils/responsive/responsive.dart';
 import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:djsona_mobile/utils/theme_utils/elements_spacing_extension.dart';
 import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
 import 'package:djsona_mobile/view/shared_components/appbar_widget.dart';
 import 'package:djsona_mobile/view/shared_components/button_master.dart';
 import 'package:djsona_mobile/view/shared_components/network_img.dart';
+import 'package:djsona_mobile/view/shared_components/responsive/max_width_box.dart';
 import 'package:djsona_mobile/view/spotify_page/spotify_playlists_widget.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -36,7 +39,7 @@ class SpotifyPage extends StatelessWidget {
           serviceLocator.get<AppStateCubit>(),
         );
         cubit.initLogin().then((bool? redirectToWebview) {
-          if (redirectToWebview == true && context.mounted) {
+          if (redirectToWebview == true && context.mounted && !kIsWeb) {
             AutoRouter.of(context).push(SpotifyLoginWebviewRoute(cubit: cubit));
           }
         });
@@ -49,10 +52,12 @@ class SpotifyPage extends StatelessWidget {
   }
 
   Widget _mapStateToWidget(BuildContext context, SpotifyState state) {
+    final ResponsiveMetrics metrics = context.responsive;
     return Scaffold(
       backgroundColor: ImageUtils.lightenColor(Theme.of(context).colorScheme.secondary, 0.6),
       resizeToAvoidBottomInset: false,
       appBar: AppBarWidget(
+        height: metrics.appBarHeight,
         leading: _getAppBarIcon(context, state),
         content: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -75,7 +80,15 @@ class SpotifyPage extends StatelessWidget {
         ),
         child: Material(
           type: MaterialType.transparency,
-          child: _getContent(context, state),
+          // Capped and guttered here rather than inside each branch, so the
+          // logged-in, logged-out and error states all share one width.
+          child: MaxWidthBox(
+            maxWidth: metrics.contentMaxWidth,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: metrics.pagePadding),
+              child: _getContent(context, state),
+            ),
+          ),
         ),
       ),
     );
@@ -160,14 +173,17 @@ class SpotifyPage extends StatelessWidget {
   }
 
   Widget _getContent(BuildContext context, SpotifyState state) {
+    // The horizontal gutter now comes from the page wrapper, so these branches
+    // only add vertical breathing room.
+    final EdgeInsets padding = EdgeInsets.symmetric(vertical: context.responsive.sectionSpacing);
     if (state.isLoggedIn) {
       return Padding(
-        padding: StyleConstants.edgeInsets8,
+        padding: padding,
         child: SpotifyPlaylistsWidget(),
       );
     } else {
       return Padding(
-        padding: StyleConstants.edgeInsets16,
+        padding: padding,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.start,
           children: [

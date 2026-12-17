@@ -1,16 +1,17 @@
 import 'package:djsona_mobile/constants/color_constants.dart';
 import 'package:djsona_mobile/constants/icon_constants.dart';
-import 'package:djsona_mobile/constants/style_constants.dart';
 import 'package:djsona_mobile/cubits/app_state_cubit/app_state.dart';
 import 'package:djsona_mobile/cubits/app_state_cubit/app_state_cubit.dart';
 import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/utils/image_utils.dart';
 import 'package:djsona_mobile/utils/local_storage_manager.dart';
+import 'package:djsona_mobile/utils/responsive/responsive.dart';
 import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:djsona_mobile/utils/theme_utils/elements_spacing_extension.dart';
 import 'package:djsona_mobile/utils/theme_utils/text_theme_extension.dart';
 import 'package:djsona_mobile/view/shared_components/appbar_widget.dart';
 import 'package:djsona_mobile/view/shared_components/delete_button.dart';
+import 'package:djsona_mobile/view/shared_components/responsive/max_width_box.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -34,6 +35,7 @@ class AppInfoPage extends StatelessWidget {
       backgroundColor: ImageUtils.lightenColor(Theme.of(context).colorScheme.secondary, 0.6),
       resizeToAvoidBottomInset: false,
       appBar: AppBarWidget(
+        height: context.responsive.appBarHeight,
         content: Row(
           children: [
             Text(
@@ -48,15 +50,22 @@ class AppInfoPage extends StatelessWidget {
   }
 
   Widget _getContent(BuildContext context) {
-    return Padding(
-      padding: StyleConstants.edgeInsets16,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _getAppVersion(context),
-          Image.asset("assets/images/dj_sona_icon.png"),
-          _getSpaceUsageSection(context),
-        ],
+    final ResponsiveMetrics metrics = context.responsive;
+    return MaxWidthBox(
+      maxWidth: metrics.contentMaxWidth,
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: metrics.pagePadding,
+          vertical: metrics.sectionSpacing,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _getAppVersion(context),
+            Image.asset("assets/images/dj_sona_icon.png"),
+            _getSpaceUsageSection(context),
+          ],
+        ),
       ),
     );
   }

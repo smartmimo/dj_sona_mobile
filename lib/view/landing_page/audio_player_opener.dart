@@ -1,17 +1,17 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:djsona_mobile/constants/layout_constants.dart';
 import 'package:djsona_mobile/services/audio_player_service.dart';
 import 'package:djsona_mobile/services/service_locator.dart';
 import 'package:djsona_mobile/view/landing_page/audio_player_widget.dart';
-import 'package:djsona_mobile/view/landing_page/landing_page.dart';
 import 'package:material_ui/material_ui.dart' hide SearchBar;
 
 class AudioPlayerOpener extends StatefulWidget {
   const AudioPlayerOpener({super.key});
 
-  static const double defaultBoxHeight = LandingPage.bottomBarHeight;
-  static const double openedBoxHeight = 300;
+  static const double defaultBoxHeight = LayoutConstants.playerCollapsedHeight;
+  static const double openedBoxHeight = LayoutConstants.playerExpandedHeight;
 
   @override
   State<AudioPlayerOpener> createState() => _AudioPlayerOpenerState();

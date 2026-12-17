@@ -24,11 +24,19 @@ class SongCard extends StatelessWidget {
     required this.isCurrentlyPlaying,
     required this.isLoading,
     required this.onPressed,
+    this.margin = StyleConstants.edgeInsetsH16,
   });
   final SongItem songItem;
   final bool isCurrentlyPlaying;
   final bool isLoading;
   final VoidCallback? onPressed;
+
+  /// Horizontal inset around the card.
+  ///
+  /// Defaults to the 16px gutter the page lists used to apply to every card.
+  /// A list or grid that spaces its own items (see `ResponsiveCardList`) passes
+  /// [EdgeInsets.zero] so the gap is not applied twice.
+  final EdgeInsets margin;
 
   final AppStateCubit _appStateCubit = serviceLocator.get<AppStateCubit>();
 
@@ -43,6 +51,7 @@ class SongCard extends StatelessWidget {
           previous.playlistsAndLikedSongs != current.playlistsAndLikedSongs,
       builder: (context, state) {
         return CardLayout(
+          margin: margin,
           padding: EdgeInsets.zero,
           hasBorder: isCurrentlyPlaying,
           content: InkWell(
