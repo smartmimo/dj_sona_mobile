@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:djsona_mobile/services/proxy_http_client.dart';
 import 'package:djsona_mobile/types/media_item_extras.dart';
 import 'package:djsona_mobile/types/media_item_wrapper.dart';
 import 'package:djsona_mobile/types/song_item.dart';
@@ -64,14 +65,51 @@ abstract class YoutubeUtils {
     },
   }, 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false');
 
+  /// A [YoutubeExplode] whose every request is offered to the proxy route table.
+  ///
+  /// `youtube_explode_dart` builds absolute `https://www.youtube.com/...` URLs
+  /// internally — including the player endpoint in [visionos] and the
+  /// `youtubei/v1` calls behind `getManifest` — and exposes no hook for a custom
+  /// base URL. On web those are cross-origin XHRs and are blocked before the
+  /// proxy is ever consulted. `YoutubeHttpClient` accepts an `http.Client`, and
+  /// every one of its calls funnels through that client's `send`, so wrapping it
+  /// in a [ProxyHttpClient] rewrites the URL at the one point the library cannot
+  /// route itself.
+  ///
+  /// On native the table is empty, [resolveExternalUrl] returns its input
+  /// unchanged, and this behaves exactly as an un-wrapped client would.
+  static YoutubeExplode createYoutubeClient() {
+    return YoutubeExplode(
+      httpClient: YoutubeHttpClient(ProxyHttpClient()),
+    );
+  }
+
   static Future<AudioOnlyStreamInfo> getAudioStreamFromVideoId(String videoId) async {
-    final YoutubeExplode yt = YoutubeExplode();
+    final YoutubeExplode yt = createYoutubeClient();
     final StreamManifest manifest = await yt.videos.streamsClient.getManifest(
       videoId,
       ytClients: [
         
         visionos
       ],
+      // The watch page is kept: `requireWatchPage` defaults to true, and the
+      // cookies it harvests are re-sent on the player call
+      // (`video_controller.dart:57`), so dropping it would change behaviour.
+      //
+      // It used to break song playback with `Unexpected null value`, because
+      // `WatchPage.get` reads `req.headers['set-cookie']!` and the browser
+      // filters `Set-Cookie` out of every response it hands to JavaScript —
+      // same-origin included, and no `Access-Control-Expose-Headers` value can
+      // override that. Fixed by the alias instead: the proxy re-emits the
+      // cookies under `X-Upstream-Set-Cookie` and `ProxyHttpClient` puts them
+      // back under `set-cookie` in the header map this library reads. See
+      // `kUpstreamSetCookieHeader` in `lib/services/proxy_http_client.dart`.
+      //
+      // `requireWatchPage: false` remains the fallback if the watch page ever
+      // starts failing on its own: it skips `WatchPage.get` entirely and goes
+      // straight to the player endpoint. Verified to yield the same audio
+      // (tag 251, identical byte size and CDN host).
+      // requireWatchPage: false,
     );
     final AudioOnlyStreamInfo audioStreamInfo = manifest.audioOnly.withHighestBitrate();
     yt.close();
@@ -91,7 +129,7 @@ abstract class YoutubeUtils {
   }
 
   static Future<Video> getVideoDatafromId(String videoId) async {
-    final YoutubeExplode yt = YoutubeExplode();
+    final YoutubeExplode yt = createYoutubeClient();
     final Video manifest = await yt.videos.get(videoId);
     yt.close();
     return manifest;

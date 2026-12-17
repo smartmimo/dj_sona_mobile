@@ -9,6 +9,7 @@
             "request": "launch",
             "type": "dart",
             "program": "lib/main/main.dart",
+            "args": ["--dart-define=API_PROXY_ORIGIN=http://localhost:8099"]
         },
         {
             "name": "djsona_mobile (profile mode)",

@@ -54,6 +54,7 @@ class MusicSearchCubit extends Cubit<MusicSearchState> with BlocPresentationMixi
       await _localStorageManager.addToHistory(songItem);
     } catch (e) {
       emitPresentation(SongPlaybackErrorEvent(songItem, e.toString()));
+      rethrow;
     } finally {
       // The page may have been disposed while the song was starting.
       if (!isClosed) {

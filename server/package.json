@@ -1,0 +1,19 @@
+{
+  "name": "dj-sona-mobile-web-wrapper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Express wrapper that serves the Flutter web build and proxies the app's outbound HTTP so browsers do not block it on CORS.",
+  "main": "api/index.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test",
+    "sync:public": "node scripts/sync-public.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.22.3"
+  }
+}

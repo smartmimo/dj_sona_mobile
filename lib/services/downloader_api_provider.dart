@@ -12,12 +12,20 @@ class DownloaderApiProvider {
   final LocalStorageManager _localStorageManager;
   const DownloaderApiProvider(this._apiService, this._localStorageManager);
 
+  /// Resolves the download URL through the proxy route table.
+  ///
+  /// `_apiService.dio` speaks to absolute URLs directly and has no `_resolveUrl`
+  /// of its own, so a signed Google-Video URL would leave the browser untouched
+  /// and be blocked by CORS on web. `resolveExternalUri` is the same table the
+  /// rest of the app resolves through: on web a `*.googlevideo.com` host becomes
+  /// the proxy's media prefix, and on native — where the table is empty — the
+  /// URL comes back exactly as it went in.
   Future<Response<Uint8List>> _downloadSong({
     required MediaItemWrapper mediaItem,
     required Function(int, int) onProgress,
   }) async {
     return _apiService.dio.getUri<Uint8List>(
-      Uri.parse(mediaItem.extras.streamUrl),
+      _apiService.resolveExternalUri(mediaItem.extras.streamUrl),
       options: Options(
         receiveTimeout: null,
         headers: {

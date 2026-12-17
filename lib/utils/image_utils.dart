@@ -1,23 +1,22 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:async';
-import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui';
 
-import 'package:flutter/services.dart';
 import 'package:palette_generator/palette_generator.dart';
+
+import 'thumbnail_source.dart';
 
 class ImageUtils {
   static Future<PaletteGenerator> getDominantColorsFromImageUrl(String imageUrl) async {
     
-    late final Uint8List bytes;
-
-    if (imageUrl.startsWith("file://")) {
-      // Async read: this runs on the UI isolate and cached thumbnails can be large.
-      bytes = await File(imageUrl.replaceAll("file://", "")).readAsBytes();
-    } else {
-      bytes = (await NetworkAssetBundle(Uri.parse(imageUrl)).load(imageUrl)).buffer.asUint8List();
-    }
+    // Reading the bytes is the platform-dependent half, and it lives behind the
+    // conditional export in thumbnail_source.dart rather than being guarded here:
+    // BOTH ways of doing it natively are broken in a browser, including
+    // NetworkAssetBundle, which looks Flutter-safe but constructs a dart:io
+    // HttpClient in its constructor. See that file for the failure.
+    final Uint8List bytes = await loadThumbnailBytes(imageUrl);
 
     final Completer<Image> completer = Completer();
     decodeImageFromList(bytes, (Image img) {

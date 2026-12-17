@@ -14,11 +14,31 @@ import 'package:djsona_mobile/utils/image_utils.dart';
 import 'package:djsona_mobile/utils/local_storage_manager.dart';
 import 'package:djsona_mobile/utils/string_utils.dart';
 import 'package:djsona_mobile/utils/youtube_utils.dart';
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler {
-  final AudioPlayer audioPlayer = AudioPlayer();
+  /// The player driving playback right now. Swapped out by [_replaceAudioPlayer].
+  AudioPlayer _audioPlayer = AudioPlayer();
+
+  /// Keeps [playbackState] fed from whichever [_audioPlayer] is current.
+  StreamSubscription<PlaybackState>? _playbackStateSubscription;
+
+  /// Serialises source changes; see [_setAudioSource].
+  Future<void> _sourceChangeQueue = Future<void>.value();
+
+  /// Last [PlaybackEvent.currentIndex]. Cached because [_buildPlaybackState]
+  /// also runs without an event -- a mode toggle has to keep reporting the index
+  /// the player was already on.
+  int? _lastQueueIndex;
+
+  /// The [AudioPlayer] used for playback.
+  ///
+  /// A getter rather than a plain field because [_replaceAudioPlayer] swaps the
+  /// instance out; every existing `audioPlayer.<x>` call site keeps working.
+  AudioPlayer get audioPlayer => _audioPlayer;
+
   final SearchApiProvider _searchApiProvider = serviceLocator.get<SearchApiProvider>();
   final LocalStorageManager _localStorageManager = serviceLocator.get<LocalStorageManager>();
   final AppStateCubit _appStateCubit = serviceLocator.get<AppStateCubit>();
@@ -31,7 +51,7 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
   int _autoplayGeneration = 0;
 
   AudioPlayerService() {
-    audioPlayer.playbackEventStream.map(_transformEvent).pipe(playbackState);
+    _bindPlaybackState();
     mediaItem.listen((value) {
       if (value == null) return;
 
@@ -43,6 +63,51 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
         autoPlayFromCurrentItem(value);
       }
     });
+  }
+
+  /// Forwards the current player's events into [playbackState].
+  ///
+  /// `Stream.pipe` returns a Future rather than a subscription, so this listens
+  /// directly to keep a handle that [_replaceAudioPlayer] can cancel before the
+  /// outgoing player closes its stream controllers.
+  void _bindPlaybackState() {
+    _playbackStateSubscription = _audioPlayer.playbackEventStream
+        .map(_transformEvent)
+        .listen(
+      playbackState.add,
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint('AudioPlayerService: playback event stream error: $error');
+      },
+    );
+  }
+
+  /// Replaces [_audioPlayer] with a fresh one, before a new source is set.
+  ///
+  /// just_audio_web decodes every AudioSourceMessage into an AudioSourcePlayer
+  /// and memoises it in `_audioSourcePlayers`, keyed by
+  /// `AudioSourceMessage.id`. `AudioPlayer` holds a single
+  /// `final ConcatenatingAudioSource _playlist` for its whole lifetime and
+  /// `AudioSource._id` is final, so that key never changes. Because
+  /// `decodeAudioSource` reads `children` only once -- at construction -- the
+  /// memoised player keeps the FIRST call's children forever. Every later
+  /// setAudioSource therefore resolves back to the first song's player, which
+  /// hands the shared <audio> element the src it is already playing; `loadUri`
+  /// treats an unchanged src as a no-op (no request, no error, no console
+  /// output) and `play` then rewinds it to `_resumePos`. Net effect: the first
+  /// song plays forever, whatever the metadata says -- including for a song
+  /// picked fresh from search, which is why this never looked queue-related.
+  ///
+  /// The cache lives on the platform player, so disposing this one takes it
+  /// with it and a fresh player starts empty. just_audio_web 0.4.16 is the
+  /// latest release and carries no fix for this.
+  Future<void> _replaceAudioPlayer() async {
+    // Cancel first: dispose() closes the outgoing player's stream controllers.
+    _playbackStateSubscription?.cancel();
+    _playbackStateSubscription = null;
+    final AudioPlayer outgoing = _audioPlayer;
+    _audioPlayer = AudioPlayer();
+    _bindPlaybackState();
+    await outgoing.dispose();
   }
 
   Future<MediaItemWrapper> _getMediaItemFromSongItem(SongItem songItem) {
@@ -59,6 +124,12 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
   }
 
   AudioSource _getAudioSourceFromUrl(String url) {
+    // Every playback path funnels through here, which makes it the one place a
+    // broken skip becomes visible: this prints the URL the player is being asked
+    // to load, so a skip that keeps handing back the song already playing is
+    // obvious even though just_audio_web reports nothing at all when the src is
+    // unchanged.
+    debugPrint('AudioPlayerService: source <- $url');
     if (url.startsWith("http")) {
       return AudioSource.uri(Uri.parse(url));
     } else {
@@ -66,8 +137,40 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
     }
   }
 
-  void _setAudioSource(AudioSource source) {
-    audioPlayer.setAudioSource(source).catchError(_appStateCubit.onPlaybackError);
+  /// Loads [source] on a player whose source cache is guaranteed empty.
+  ///
+  /// Callers MUST await this before playing: both the player swap and the load
+  /// have to land first, otherwise `play()` runs against the outgoing player.
+  /// Changes are serialised so two rapid skips cannot interleave one
+  /// replacement with another's setAudioSource.
+  Future<void> _setAudioSource(AudioSource source) {
+    final Future<void> change = _sourceChangeQueue.then((_) async {
+      // Carry the user's repeat/shuffle choice across the swap. A fresh
+      // AudioPlayer starts at LoopMode.off with shuffle disabled, so without
+      // this a track change would silently reset both buttons -- and would also
+      // disarm the loopMode=all guard in skipToNext.
+      final LoopMode loopMode = _audioPlayer.loopMode;
+      final bool shuffleEnabled = _audioPlayer.shuffleModeEnabled;
+      await _replaceAudioPlayer();
+      try {
+        await _audioPlayer.setAudioSource(source);
+        if (loopMode != LoopMode.off) {
+          await _audioPlayer.setLoopMode(loopMode);
+        }
+        if (shuffleEnabled) {
+          await _audioPlayer.setShuffleModeEnabled(true);
+        }
+      } catch (error) {
+        debugPrint('AudioPlayerService: setAudioSource failed: $error');
+        _appStateCubit.onPlaybackError(error);
+      }
+    });
+    // The chain has to survive a failure, or one bad URL would wedge playback
+    // for the rest of the session.
+    _sourceChangeQueue = change.catchError((Object error) {
+      debugPrint('AudioPlayerService: source change failed: $error');
+    });
+    return change;
   }
 
   Future<MediaItemWrapper> playSong(SongItem songItem) async {
@@ -77,10 +180,16 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
 
     final MediaItemWrapper item = await _getMediaItemFromSongItem(songItem);
 
-    _setAudioSource(_getAudioSourceFromUrl(item.extras.streamUrl));
+    await _setAudioSource(_getAudioSourceFromUrl(item.extras.streamUrl));
 
     clearQueue();
-    broadcastMediaItem(item.toMediaItem().copyWith(artist: "Search"));
+    // Queue the broadcast item instead of discarding it. The skip handlers
+    // locate the current song with queue.indexOf(mediaItem.value), and an item
+    // that was never added reads back as -1 -- which is how "next" came to
+    // resolve to queue[0], the first song, on every press.
+    final MediaItem queued = item.toMediaItem().copyWith(artist: "Search");
+    addQueueItem(queued);
+    broadcastMediaItem(queued);
     if (!audioPlayer.playing) play();
     return item;
   }
@@ -294,7 +403,7 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
 
     final firstItem = _enqueue(s, [first]).single;
     _markCurrent(s, firstItem.id);
-    _setAudioSource(_getAudioSourceFromUrl(first.$2.extras.streamUrl));
+    await _setAudioSource(_getAudioSourceFromUrl(first.$2.extras.streamUrl));
     broadcastMediaItem(firstItem);
     if (!audioPlayer.playing) audioPlayer.play();
 
@@ -434,38 +543,82 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
     _autoplayGeneration++;
   }
 
-  @override
-  Future<void> skipToNext() async {
-    if (audioPlayer.loopMode == LoopMode.all) return replay();
-    final int currentIndex = queue.value.indexOf(mediaItem.value!);
-    if (currentIndex + 1 > queue.value.length - 1) return;
+  /// Index of [item] within the queue, or -1 when it is not queued at all.
+  ///
+  /// -1 is not a "before the first item" sentinel, and treating it as one is
+  /// what broke skipping. `currentIndex + 1` on a -1 reads `queue[0]`, so a
+  /// broadcast item that was never added to the queue made every skip resolve
+  /// to the FIRST song. (Whether that first song actually started playing was a
+  /// separate bug -- see [_replaceAudioPlayer] -- which is why the two looked
+  /// like one symptom.)
+  int _queueIndexOf(MediaItem? item) {
+    if (item == null) return -1;
+    return queue.value.indexOf(item);
+  }
 
-    final MediaItem nextItem = queue.value[currentIndex + 1];
-    _setAudioSource(
+  /// Switches playback to [item], broadcasts it and resumes if paused.
+  ///
+  /// Shared by both skip handlers so their source/broadcast/play ordering
+  /// cannot drift apart.
+  Future<void> _playQueuedItem(MediaItem item) async {
+    await _setAudioSource(
       _getAudioSourceFromUrl(
-        MediaItemWrapper.fromMediaItem(nextItem).extras.streamUrl,
+        MediaItemWrapper.fromMediaItem(item).extras.streamUrl,
       ),
     );
-    broadcastMediaItem(nextItem);
+    broadcastMediaItem(item);
     if (!audioPlayer.playing) play();
   }
 
   @override
+  Future<void> skipToNext() async {
+    // Log the decision, not just the outcome. The three ways out of here look
+    // identical from the UI -- metadata moves, audio does not -- and only these
+    // values say which one ran.
+    final MediaItem? current = mediaItem.value;
+    final int currentIndex = _queueIndexOf(current);
+    final bool sameInstanceQueued =
+        current != null && queue.value.any((MediaItem m) => identical(m, current));
+    debugPrint(
+      'AudioPlayerService: skipToNext '
+      'loopMode=${audioPlayer.loopMode} '
+      'current=${current?.id} '
+      'currentIndex=$currentIndex '
+      'sameInstanceQueued=$sameInstanceQueued '
+      'queueLength=${queue.value.length}',
+    );
+
+    if (audioPlayer.loopMode == LoopMode.all) {
+      debugPrint('AudioPlayerService: skipToNext -> replay() because loopMode=all');
+      return replay();
+    }
+    if (currentIndex < 0 || currentIndex + 1 > queue.value.length - 1) {
+      debugPrint(
+        'AudioPlayerService: skipToNext -> no-op '
+        '(currentIndex=$currentIndex, queueLength=${queue.value.length})',
+      );
+      return;
+    }
+
+    final MediaItem nextItem = queue.value[currentIndex + 1];
+    debugPrint(
+      'AudioPlayerService: skipToNext -> queue[$currentIndex + 1] '
+      'id=${nextItem.id} url=${MediaItemWrapper.fromMediaItem(nextItem).extras.streamUrl}',
+    );
+    await _playQueuedItem(nextItem);
+  }
+
+  @override
   Future<void> skipToPrevious() async {
-    final int currentIndex = queue.value.indexOf(mediaItem.value!);
-    if (currentIndex - 1 < 0 || audioPlayer.position > const Duration(seconds: 5)) {
+    final int currentIndex = _queueIndexOf(mediaItem.value);
+    if (currentIndex < 0 ||
+        currentIndex - 1 < 0 ||
+        audioPlayer.position > const Duration(seconds: 5)) {
       seek(Duration.zero);
       return;
     }
 
-    final MediaItem previousItem = queue.value[currentIndex - 1];
-    _setAudioSource(
-      _getAudioSourceFromUrl(
-        MediaItemWrapper.fromMediaItem(previousItem).extras.streamUrl,
-      ),
-    );
-    broadcastMediaItem(previousItem);
-    if (!audioPlayer.playing) play();
+    await _playQueuedItem(queue.value[currentIndex - 1]);
   }
 
   // @override
@@ -483,7 +636,9 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
   Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {
     final enabled = shuffleMode != AudioServiceShuffleMode.none;
     await audioPlayer.setShuffleModeEnabled(enabled);
-    // playbackState.add(playbackState.value.copyWith(shuffleMode: shuffleMode));
+    // setShuffleModeEnabled only touches just_audio's sequenceState subject, so
+    // no playback event follows and the button would keep the old icon.
+    _emitPlaybackState();
 
     final s = _session;
     if (s == null) return;
@@ -523,8 +678,12 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
   }
 
   @override
-  Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) {
-    return audioPlayer.setLoopMode(repeatMode == AudioServiceRepeatMode.none ? LoopMode.off : LoopMode.all);
+  Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async {
+    await audioPlayer.setLoopMode(
+      repeatMode == AudioServiceRepeatMode.none ? LoopMode.off : LoopMode.all,
+    );
+    // Same as shuffle: setLoopMode emits no playback event, so push the state.
+    _emitPlaybackState();
   }
 
   void broadcastMediaItem(MediaItem item) async {
@@ -571,7 +730,20 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
   }
 
   PlaybackState _transformEvent(PlaybackEvent event) {
+    _lastQueueIndex = event.currentIndex;
     if (event.processingState == ProcessingState.completed) Future.delayed(const Duration(seconds: 1), skipToNext);
+    return _buildPlaybackState();
+  }
+
+  /// Builds the current [PlaybackState] straight from the player, with no event.
+  ///
+  /// just_audio routes loopMode and shuffleMode through its sequenceState
+  /// subject rather than its playback event subject, so toggling repeat or
+  /// shuffle produces no playback event -- and therefore no new PlaybackState.
+  /// The shuffle and repeat buttons read those two fields off playbackState, so
+  /// without an explicit emit they keep rendering the previous mode. Splitting
+  /// the build out of [_transformEvent] lets a caller push the state itself.
+  PlaybackState _buildPlaybackState() {
     return PlaybackState(
       controls: [
         if (mediaItem.value != null) ...{
@@ -610,10 +782,18 @@ class AudioPlayerService extends BaseAudioHandler with QueueHandler, SeekHandler
       updatePosition: audioPlayer.position,
       bufferedPosition: audioPlayer.bufferedPosition,
       speed: audioPlayer.speed,
-      queueIndex: event.currentIndex,
+      queueIndex: _lastQueueIndex,
       shuffleMode: audioPlayer.shuffleModeEnabled ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none,
       repeatMode: audioPlayer.loopMode == LoopMode.all ? AudioServiceRepeatMode.all : AudioServiceRepeatMode.none,
     );
+  }
+
+  /// Pushes a freshly built [PlaybackState] to listeners.
+  ///
+  /// Call this after awaiting the matching player call, so the getters read
+  /// inside [_buildPlaybackState] already reflect the new mode.
+  void _emitPlaybackState() {
+    playbackState.add(_buildPlaybackState());
   }
 
   void autoPlayFromCurrentItem(MediaItem currentItem) async {

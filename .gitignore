@@ -44,3 +44,5 @@ app.*.map.json
 /android/app/release
 # Widget Preview related
 .widget_preview/
+/server/node_modules
+/server/public/

@@ -56,6 +56,11 @@ dependencies:
   flutter_secure_storage: ^10.3.1
   url_launcher: ^6.3.2
 
+  # The proxy client wraps an http.Client so the youtube_explode_dart calls it
+  # makes are rewritten through the web proxy. Declared here rather than relying
+  # on youtube_explode_dart's transitive copy, because lib/ must not depend on a
+  # dependency it does not name.
+  http: ^1.2.0
   material_ui: any
   flutter_appauth: ^13.1.0
   webview_flutter: ^4.14.1
