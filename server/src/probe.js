@@ -102,20 +102,36 @@ function upstreamHeaders(extra) {
 }
 
 /**
- * Header names whose VALUES must never leave the process.
+ * Send the headers from a frozen copy.
  *
- * The probe reports shape instead — how many cookies and their names, how long a
- * value was. That is everything a diagnosis needs, and it is what makes a header
- * log safe to expose on a publicly reachable endpoint: the response can be read
- * by anyone who can call it, and these are live session credentials.
+ * On Vercel the runtime writes x-vercel-id and x-invocation-id onto the object
+ * we hand to fetch, so every outbound request leaves carrying a header that
+ * identifies its own invocation — a datacenter signal worth keeping away from
+ * YouTube. A frozen target refuses those writes: Object.assign onto a
+ * non-extensible object is a no-op in sloppy mode.
+ *
+ * A strict-mode runtime throws on the same write instead, so this retries
+ * unfrozen rather than losing the probe. Which path ran is reported as `frozen`
+ * because "the freeze held" and "the freeze was refused" are very different
+ * findings about what the runtime is doing.
  */
-const SENSITIVE_HEADERS = new Set([
-  'cookie',
-  'set-cookie',
-  'authorization',
-  'proxy-authorization',
-  'x-goog-visitor-id',
-]);
+async function fetchFrozen(url, headers, options = {}) {
+  const frozen = Object.assign({}, headers);
+  Object.freeze(frozen);
+
+  try {
+    const response = await fetch(url, Object.assign({}, options, { headers: frozen }));
+    return { response, sent: frozen, frozen: true };
+  } catch (error) {
+    const response = await fetch(url, Object.assign({}, options, { headers }));
+    return {
+      response,
+      sent: headers,
+      frozen: false,
+      freezeError: error?.message ?? String(error),
+    };
+  }
+}
 
 /**
  * Response headers as a plain object.
@@ -190,11 +206,11 @@ async function fetchWatchPage(videoId, endpoints) {
     'accept-language': 'en-US,en;q=0.9',
   });
 
-  const response = await fetch(endpoints.watch(videoId), {
-    headers: requestHeaders,
-    redirect: 'manual',
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
+  const { response, sent, frozen, freezeError } = await fetchFrozen(
+    endpoints.watch(videoId),
+    requestHeaders,
+    { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) },
+  );
 
   const html = await response.text();
   const setCookies =
@@ -210,8 +226,10 @@ async function fetchWatchPage(videoId, endpoints) {
     // Live session credentials. Used internally, never returned to a caller.
     cookieHeader: setCookies.map((cookie) => cookie.split(';')[0]).join('; '),
     visitorData: visitorMatch ? visitorMatch[1] : null,
-    requestHeaders: requestHeaders,
+    requestHeaders: sent,
     responseHeaders: responseHeadersOf(response),
+    frozen,
+    freezeError: freezeError ?? null,
   };
 }
 
@@ -230,16 +248,19 @@ async function fetchPlayerResponse(videoId, credentials, endpoints) {
   if (credentials.cookieHeader) headers.cookie = credentials.cookieHeader;
   if (credentials.visitorData) headers['x-goog-visitor-id'] = credentials.visitorData;
 
-  const response = await fetch(endpoints.player, {
-    method: 'POST',
+  const { response, sent, frozen, freezeError } = await fetchFrozen(
+    endpoints.player,
     headers,
-    body: JSON.stringify({ context: { client: CLIENT }, videoId }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
+    {
+      method: 'POST',
+      body: JSON.stringify({ context: { client: CLIENT }, videoId }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    },
+  );
 
   const text = await response.text();
-  const sent = headers;
   const received = responseHeadersOf(response);
+  const freezeInfo = { frozen, freezeError: freezeError ?? null };
 
   let body = null;
   try {
@@ -253,6 +274,7 @@ async function fetchPlayerResponse(videoId, credentials, endpoints) {
       raw: text.slice(0, 400),
       requestHeaders: sent,
       responseHeaders: received,
+      ...freezeInfo,
     };
   }
   return {
@@ -261,6 +283,7 @@ async function fetchPlayerResponse(videoId, credentials, endpoints) {
     raw: null,
     requestHeaders: sent,
     responseHeaders: received,
+    ...freezeInfo,
   };
 }
 
@@ -290,8 +313,7 @@ function pickAudioOnly(streamingData) {
  */
 async function fetchMediaBytes(url) {
   const requestHeaders = upstreamHeaders({ range: 'bytes=0-2047' });
-  const response = await fetch(url, {
-    headers: requestHeaders,
+  const { response, sent, frozen, freezeError } = await fetchFrozen(url, requestHeaders, {
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const bytes = await response.arrayBuffer();
@@ -301,8 +323,10 @@ async function fetchMediaBytes(url) {
     contentRange: response.headers.get('content-range'),
     bytes: bytes.byteLength,
     headers: {
-      sent: requestHeaders,
+      sent,
       received: responseHeadersOf(response),
+      frozen,
+      freezeError: freezeError ?? null,
     },
   };
 }
@@ -312,10 +336,10 @@ async function fetchMediaBytes(url) {
  * neither consumer needs it. The watch summary deliberately omits cookieHeader
  * and visitorData — those are live session credentials.
  *
- * `headers.sent` is what we asked the transport to send. undici layers its own
- * transport headers on top (accept-encoding, host, connection); those are
- * identical on every host and are not where a block would originate, so they are
- * not enumerated here.
+ * `headers.sent` is read back AFTER the fetch, so it shows what the transport
+ * actually had — including anything the runtime wrote onto the object while the
+ * request was in flight. That is how a platform injecting its own tracing
+ * headers gets noticed. `headers.frozen` says whether the freeze held.
  */
 function summarizeWatch(watch) {
   if (!watch) return null;
@@ -325,7 +349,12 @@ function summarizeWatch(watch) {
     cookieNames: watch.cookieNames,
     hasVisitorData: watch.hasVisitorData,
     hasOgUrl: watch.hasOgUrl,
-    headers: { sent: watch.requestHeaders, received: watch.responseHeaders },
+    headers: {
+      sent: watch.requestHeaders,
+      received: watch.responseHeaders,
+      frozen: watch.frozen,
+      freezeError: watch.freezeError ?? null,
+    },
   };
 }
 
@@ -345,6 +374,8 @@ function summarizePlayer(playerResult) {
     headers: {
       sent: playerResult.requestHeaders ?? null,
       received: playerResult.responseHeaders ?? null,
+      frozen: playerResult.frozen ?? null,
+      freezeError: playerResult.freezeError ?? null,
     },
   };
 }

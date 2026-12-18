@@ -75,6 +75,12 @@ function playerLines(label, player, note) {
 function headerLines(label, headers) {
   if (!headers) return [];
   const out = [`headers/${label}:`];
+  // Whether the freeze held. `false` means the runtime refused a write to the
+  // frozen target and the request was retried unfrozen — which is itself the
+  // finding, so it gets said out loud rather than buried in the header list.
+  if (headers.frozen === false) {
+    out.push(`  ! freeze refused, sent unfrozen (${headers.freezeError ?? 'no reason given'})`);
+  }
   for (const [name, value] of Object.entries(headers.sent ?? {})) {
     out.push(`  > ${name}: ${value}`);
   }

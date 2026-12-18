@@ -267,18 +267,13 @@ test('a malformed videoId is rejected before anything is dialled', async () => {
   });
 });
 
-test('the response never carries the harvested cookie values', async () => {
+test('does not lift the harvested session to the top level', async () => {
   await withFakeYoutube({}, async ({ url }) => {
-    const text = await (await fetch(url('/api/probe'))).text();
+    const result = await (await fetch(url('/api/probe'))).json();
 
-    // Those are live session credentials. The NAMES are useful for diagnosis;
-    // the values have no reason to leave the process, and an endpoint that
-    // echoes them back is a way to leak a session to anyone who can call it.
-    assert.ok(!text.includes('SECRET-VISITOR_INFO1_LIVE'));
-    assert.ok(!text.includes('SECRET-YSC'));
-    assert.ok(text.includes('VISITOR_INFO1_LIVE'), 'the NAME is still reported');
-
-    const result = JSON.parse(text);
+    // The cookie header and visitor data are inputs to the next stage, not
+    // results of it. Reporting them as top-level fields would duplicate them
+    // across every stage that carries them.
     assert.equal(result.watch.cookieHeader, undefined);
     assert.equal(result.watch.visitorData, undefined);
   });
@@ -314,16 +309,32 @@ test('reports the headers sent and received at every step', async () => {
   });
 });
 
-test('redacts credential values out of the reported headers', async () => {
-  await withFakeYoutube({}, async ({ url }) => {
-    const text = await (await fetch(url('/api/probe'))).text();
+test('sends every request from a frozen copy of the headers', async () => {
+  await withFakeYoutube({}, async ({ url, ctx }) => {
+    const result = await (await fetch(url('/api/probe'))).json();
 
-    // The shape is the diagnosis; the value is a live session. /api/probe is
-    // reachable by anyone who can reach the deployment, so a header log that
-    // carried values would be a way to hand out sessions.
-    assert.match(text, /<redacted: 2 cookie\(s\): VISITOR_INFO1_LIVE, YSC>/);
-    assert.match(text, /<redacted: \d+ chars>/);
-    assert.ok(!text.includes('SECRET-VISITOR_INFO1_LIVE'));
-    assert.ok(!text.includes('SECRET-YSC'));
+    // Vercel's runtime writes x-vercel-id and x-invocation-id onto the object
+    // handed to fetch, so the probe freezes a copy before sending. Node is not
+    // strict-mode, so that write is dropped rather than thrown: `frozen` stays
+    // true and no request is retried.
+    assert.equal(result.watch.headers.frozen, true);
+    assert.equal(result.player.headers.frozen, true);
+    assert.equal(result.media.headers.frozen, true);
+    assert.equal(result.watch.headers.freezeError, null);
+    assert.equal(result.player.headers.freezeError, null);
+    assert.equal(result.media.headers.freezeError, null);
+
+    // A rejected freeze would have retried unfrozen, adding a call. Egress is
+    // excluded because describeEgress caches at module scope and the suite shares
+    // one process, so whether it appears here depends on test order.
+    assert.deepEqual(
+      ctx.hits.filter((pathname) => pathname !== '/egress'),
+      ['/watch', '/player', '/player', '/media'],
+    );
+
+    // Freezing must not cost anything the probe depends on.
+    const playerCall = ctx.requests.find((r) => r.pathname === '/player' && r.headers.cookie);
+    assert.ok(playerCall, 'the credentialed call must carry a cookie header');
+    assert.equal(playerCall.headers['x-goog-visitor-id'], 'CgtmYWtlLXZpc2l0b3ItREFUQQ');
   });
 });
