@@ -3,6 +3,7 @@ const express = require('express');
 
 const config = require('./config');
 const { corsMiddleware } = require('./cors');
+const { createProbeHandler } = require('./probe-route');
 const { createProxyHandler } = require('./proxy');
 
 /**
@@ -25,6 +26,15 @@ function createApp(options = {}) {
   // too, or a proxy failure surfaces in the browser as an opaque CORS error
   // instead of a readable status code.
   app.use(corsMiddleware({ allowedOrigins: config.allowedOrigins }));
+
+  // /api/probe is mounted AHEAD of the proxy handler. The handler claims every
+  // path under /api and resolves it against config.js's route table, which names
+  // no `probe` route — so without this, /api/probe would be answered 404 by the
+  // very middleware that is supposed to let it through.
+  //
+  // GET only: the probe is a read-only diagnostic, and a POST would fall through
+  // to the proxy handler and 404 like any other unrouted path.
+  app.get('/api/probe', createProbeHandler(options));
 
   // /api is mounted BEFORE static and the SPA fallback. Order matters: if the
   // static handler ran first, a file named `api` under public/ could shadow a

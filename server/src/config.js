@@ -116,6 +116,18 @@ const config = Object.freeze({
   upstreamTimeoutMs: portFromEnv('UPSTREAM_TIMEOUT_MS', 60000),
 
   /**
+   * The /api/probe diagnostic (src/probe.js, src/probe-route.js).
+   *
+   * Enabled by default so a fresh deployment can answer "can this host reach
+   * YouTube?" without a config change. It is a public endpoint that makes the
+   * server dial youtube.com on the caller's behalf, so set PROBE_ENABLED=false
+   * to take it off a build you do not want it on.
+   */
+  probe: Object.freeze({
+    enabled: process.env.PROBE_ENABLED !== 'false',
+  }),
+
+  /**
    * Origin allowlist. Empty (the default) means "reflect any Origin", which is
    * the only sane default for a wrapper whose whole job is to be called from
    * whatever origin the browser happens to be on. Set CORS_ORIGINS to a

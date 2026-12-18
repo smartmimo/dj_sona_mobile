@@ -89,8 +89,8 @@ const REDIRECT_STATUSES = Object.freeze(new Set([301, 302, 303, 307, 308]));
  * A route may still name an exception with `userAgent`; see config.js.
  */
 const FORCED_USER_AGENT = Object.freeze(
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15'
+  // 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
 );
 
 const UPSTREAM_AGENT = Object.freeze({
