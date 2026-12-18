@@ -13,8 +13,11 @@
  * - the Set-Cookie alias. `Set-Cookie` is a forbidden response-header name, so
  *   a browser client can never read the real one; without the alias,
  *   `WatchPage.get` throws `Unexpected null value` forever.
- * - dropping `origin` from the forwarded request. A youtubei POST carrying a
- *   foreign Origin is answered with a 403 "Sorry" HTML page instead of JSON.
+ * - forcing `origin` and `user-agent` to describe the ROUTE rather than the
+ *   page. A youtubei POST carrying a foreign Origin is answered with a 403
+ *   "Sorry" HTML page instead of JSON, and a mobile User-Agent makes YouTube
+ *   302 to m.youtube.com — a host the youtube route's scope refuses, so the
+ *   app sees a 502 on every request made from a phone.
  * - `Access-Control-Expose-Headers`. Without it the browser hides every header
  *   the alias and the downloader depend on.
  * - following redirects. `redirector.googlevideo.com` does not serve bytes; it
@@ -31,6 +34,7 @@ const { createApp } = require('../src/app');
 const { EXPOSED_HEADERS } = require('../src/cors');
 const {
   MAX_REDIRECTS,
+  FORCED_USER_AGENT,
   forwardHeaders,
   redirectTargetFor,
 } = require('../src/proxy');
@@ -272,7 +276,7 @@ test('error responses carry the CORS headers too', async () => {
   });
 });
 
-test('forwardHeaders drops origin and rewrites host', () => {
+test('forwardHeaders forces origin to the route and rewrites host', () => {
   const headers = forwardHeaders(
     {
       headers: {
@@ -286,24 +290,100 @@ test('forwardHeaders drops origin and rewrites host', () => {
     YT_ROUTE,
   );
 
-  // Verified by direct-vs-proxied control: the identical youtubei payload is
-  // accepted with no Origin and rejected with a 403 HTML bot page with one.
-  // It must describe the client's view of the world, not the page's.
-  assert.equal(headers.origin, undefined);
+  // Origin describes the route, never the page. Verified against the live
+  // youtubei endpoint: the identical payload is accepted with the route's OWN
+  // origin (200 JSON) and rejected with a foreign one (403 "Sorry" HTML), so
+  // speaking for the route is strictly safer than saying nothing.
+  assert.equal(headers.origin, 'https://www.youtube.com');
+  assert.notEqual(headers.origin, APP_ORIGIN);
+
   // `host` must describe the UPSTREAM, not the client's view of us.
   assert.equal(headers.host, 'www.youtube.com');
-  assert.equal(headers['user-agent'], 'flutter-test');
+  // The client's UA is discarded, not merged: see the next test.
+  assert.notEqual(headers['user-agent'], 'flutter-test');
   assert.equal(headers['x-custom'], 'kept');
   // Hop-by-hop headers describe a single transport hop.
   assert.equal(headers.connection, undefined);
 });
 
-test('forwardHeaders supplies a browser user-agent when the client sent none', () => {
+test('forwardHeaders overrides a mobile user-agent with the desktop one', () => {
+  const mobile =
+    'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
+
+  // A browser ALWAYS sends a User-Agent, and on web the app cannot set one —
+  // it is a forbidden header name, so fetch/XHR drop the attempt. The old
+  // `headers['user-agent'] ??= ...` therefore never fired for a browser client
+  // and the phone's UA reached YouTube verbatim. YouTube UA-sniffs and answers
+  // with `302 -> m.youtube.com`, which the youtube route's scope refuses, so
+  // every request from a phone came back as a 502. Overriding is the fix.
+  const headers = forwardHeaders(
+    { headers: { 'user-agent': mobile, accept: '*/*' } },
+    YT_ROUTE,
+  );
+
+  assert.equal(headers['user-agent'], FORCED_USER_AGENT);
+  assert.doesNotMatch(headers['user-agent'], /Mobile/);
+});
+
+test('forwardHeaders supplies the desktop user-agent when the client sent none', () => {
   const headers = forwardHeaders({ headers: { accept: '*/*' } }, YT_ROUTE);
 
   // Node's default is `node/24`, which YouTube's bot detection treats
   // differently from a browser.
+  assert.equal(headers['user-agent'], FORCED_USER_AGENT);
   assert.match(headers['user-agent'], /^Mozilla\/5\.0/);
+});
+
+test('a route may override the origin and user-agent it presents as', () => {
+  const route = Object.freeze({
+    origin: 'https://open.spotify.com',
+    prefix: PREFIX,
+    originHeader: 'https://www.youtube.com',
+    userAgent: 'custom-agent/1.0',
+  });
+
+  const headers = forwardHeaders({ headers: {} }, route);
+
+  // The escape hatch documented in config.js: Origin always equals the route's
+  // base URL unless a route names something else.
+  assert.equal(headers.origin, 'https://www.youtube.com');
+  assert.equal(headers['user-agent'], 'custom-agent/1.0');
+  // `host` still describes the machine being dialled, not the Origin.
+  assert.equal(headers.host, 'open.spotify.com');
+});
+
+test('the forced origin and user-agent reach the upstream on the wire', async () => {
+  let seen = null;
+
+  await withProxy((req, res) => {
+    seen = { origin: req.headers.origin, userAgent: req.headers['user-agent'] };
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end('{}');
+  }, async (url) => {
+    const response = await fetch(url(`${PREFIX}/results?search_query=test`), {
+      headers: {
+        origin: APP_ORIGIN,
+        // A phone. A browser cannot be stopped from sending its own UA, which
+        // is exactly why the proxy has to override rather than default.
+        'user-agent':
+          'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36',
+      },
+    });
+
+    assert.equal(response.status, 200);
+
+    // The unit tests above prove forwardHeaders COMPUTES the right values; this
+    // proves they survive the trip onto the wire, which is where the bug lived
+    // — the computed value was correct and then never used.
+    //
+    // Origin is the ROUTE's base URL (the fake upstream), not the app's page.
+    assert.match(seen.origin, /^http:\/\/127\.0\.0\.1:/);
+    assert.notEqual(seen.origin, APP_ORIGIN);
+
+    // The desktop UA, not the phone's.
+    assert.equal(seen.userAgent, FORCED_USER_AGENT);
+    assert.doesNotMatch(seen.userAgent, /Mobile/);
+  });
 });
 
 // ---------------------------------------------------------------------------

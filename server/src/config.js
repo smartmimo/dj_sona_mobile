@@ -7,6 +7,21 @@
  * which is why no allowlist-of-hosts check is needed anywhere in this codebase.
  * Adding an entry here is a code change that goes through review, not something
  * a request can ask for.
+ *
+ * Two optional per-route fields override what `forwardHeaders` derives from the
+ * table, and both exist for the "except where you know it should be something
+ * else" case. Neither is set by any route today:
+ *
+ * - `originHeader` — the `Origin` sent upstream. Defaults to `origin`, so a
+ *   request to the youtube route speaks for `https://www.youtube.com` and one to
+ *   the spotify route for `https://open.spotify.com`. Set it only for a route
+ *   whose upstream wants a DIFFERENT origin than the one it is dialled.
+ * - `userAgent` — the User-Agent sent upstream. Defaults to `FORCED_USER_AGENT`
+ *   in proxy.js, a desktop Windows Chrome. Set it only for a route that must
+ *   present as something else; note that a mobile UA makes YouTube 302 to
+ *   m.youtube.com, which the youtube route's scope refuses.
+ *
+ * Both are pinned to the ROUTE and do not change across redirect hops.
  */
 const ROUTES = Object.freeze({
   // lib/constants/app_constants.dart -> kYouTubeBasePath

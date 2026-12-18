@@ -226,7 +226,15 @@ class LocalStorageManager {
   }
 
   Future<void> addToPlaylist({required String playlistName, required SongItem item}) {
-    _writeRaw('$_playlistSongPrefix$playlistName${item.id}', _encodeRecord(item));
+    // `_playlistSongPrefix` is a *method*, so it has to be called here. Writing
+    // `$_playlistSongPrefix...` instead would interpolate the tear-off and store
+    // the record under a key like
+    // "Closure: (String) => String from Function '_playlistSongPrefix@1':.Liked songs<id>",
+    // which no reader ever matches — the playlist would come back empty after a
+    // refresh while its `::meta` record survived. Same reason
+    // addBulkToPlaylist hoists the prefix into a local first.
+    final String prefix = _playlistSongPrefix(playlistName);
+    _writeRaw('$prefix${item.id}', _encodeRecord(item));
     return Future.value();
   }
 
@@ -239,7 +247,10 @@ class LocalStorageManager {
   }
 
   Future<void> removeFromPlaylist({required String playlistName, required SongItem item}) {
-    _removeRaw('$_playlistSongPrefix$playlistName${item.id}');
+    // Called, not interpolated — see addToPlaylist. An interpolated tear-off
+    // would delete a key that was never written, silently turning every unlike
+    // into a no-op on disk.
+    _removeRaw('${_playlistSongPrefix(playlistName)}${item.id}');
     return Future.value();
   }
 

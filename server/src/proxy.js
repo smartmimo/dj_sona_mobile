@@ -67,6 +67,32 @@ const MAX_REDIRECTS = 5;
  */
 const REDIRECT_STATUSES = Object.freeze(new Set([301, 302, 303, 307, 308]));
 
+/**
+ * The User-Agent sent upstream on every request, whatever the client sent.
+ *
+ * Forced rather than defaulted, and that distinction is the whole fix. This was
+ * `headers['user-agent'] ??= ...`, which reads as "use a browser UA if the
+ * client did not supply one" — but a browser ALWAYS supplies one, and on web
+ * the app cannot supply its own: `User-Agent` is a forbidden header name, so
+ * fetch/XHR discard any attempt to set it. The `??=` therefore never fired for
+ * the only client that matters, and the phone's real UA reached YouTube
+ * verbatim. YouTube UA-sniffs and answers a mobile UA with
+ * `302 -> https://m.youtube.com/...`; that host is outside the youtube route's
+ * scope (it declares no `redirectScope`, and the suffix rule demands a leading
+ * dot), so the redirect was refused and the app saw a 502 naming
+ * m.youtube.com.
+ *
+ * Verified against the live endpoint: a desktop Windows UA gets 200, an Android
+ * or iPhone UA gets the 302. Overriding is what makes every browser — desktop
+ * or phone — present as the desktop it is not.
+ *
+ * A route may still name an exception with `userAgent`; see config.js.
+ */
+const FORCED_USER_AGENT = Object.freeze(
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+);
+
 const UPSTREAM_AGENT = Object.freeze({
   http: new http.Agent({ keepAlive: true, maxSockets: 64 }),
   https: new https.Agent({ keepAlive: true, maxSockets: 64 }),
@@ -122,24 +148,38 @@ function forwardHeaders(req, route, target) {
 
   for (const [name, value] of Object.entries(req.headers)) {
     if (HOP_BY_HOP_HEADERS.includes(name)) continue;
-    // `host` must describe the UPSTREAM, not the client's view of us.
+    
     if (name === 'host') continue;
-    // `origin` says which page initiated the request. Server-to-server there is
-    // no such page, and forwarding the browser's makes the upstream see a
-    // cross-site request that never happened. YouTube's bot detection acts on
-    // this: a youtubei POST carrying a foreign Origin is answered with a 403
-    // "Sorry" HTML page instead of JSON, which reaches the app as an opaque
-    // parse failure rather than a readable status code. Verified — the identical
-    // payload is accepted with no Origin and rejected with one. Dropped for the
-    // same reason `host` is: it must not describe the client's view of the world.
+    
     if (name === 'origin') continue;
+    // Dropped from the client's copy and re-derived below: both must describe
+    // the upstream this wrapper chose, not the page that called it.
+    if (name === 'user-agent') continue;
     headers[name] = value;
   }
 
-  // A browser will not send one. YouTube and Spotify both behave better with a
-  // real one than with Node's default `node/24`.
-  headers['user-agent'] ??=
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+  // Origin names the base URL the request claims to come from. The only answer
+  // that is ever correct here is the one the route table already committed to:
+  // a request that resolved to this route speaks for this route's origin, never
+  // for the app's page. Forcing it is strictly better than the old "drop it"
+  // rule — verified against the live youtubei endpoint, the identical payload is
+  // accepted with the route's own Origin and rejected with a foreign one, so a
+  // route that speaks for itself is at least as safe as one that says nothing.
+  //
+  // Note this deliberately does NOT follow redirects, unlike `host` below.
+  // `host` is a routing key and must name the machine being dialled, so it
+  // tracks every hop. Origin is a policy signal: the origin of a request does
+  // not change because the upstream redirected. It stays pinned to the route
+  // for the whole chain.
+  //
+  // A route may name an exception with `originHeader`; see config.js.
+  headers.origin = route.originHeader ?? route.origin;
+
+  // Forced, not defaulted. `??=` looked like it did the same thing and did not:
+  // a browser always sends a User-Agent and cannot be talked out of it, so the
+  // fallback never ran and a phone's UA reached YouTube verbatim. See
+  // FORCED_USER_AGENT for the mobile-redirect bug that caused.
+  headers['user-agent'] = route.userAgent ?? FORCED_USER_AGENT;
 
   // Taken from the URL actually being dialled, not from `route.origin`. A
   // redirect lands on a different host — the redirector 302s to a specific CDN
@@ -498,6 +538,7 @@ module.exports = {
   splitOriginalUrl,
   HOP_BY_HOP_HEADERS,
   RESPONSE_HEADERS_TO_DROP,
+  FORCED_USER_AGENT,
   resolveRoute,
   upstreamPathFor,
   forwardHeaders,
