@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run sync:public",
+  "buildCommand": "npm run sync:public && npm start",
   "outputDirectory": "public",
   "functions": {
     "api/index.js": {
