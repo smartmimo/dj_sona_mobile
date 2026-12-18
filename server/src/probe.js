@@ -101,6 +101,41 @@ function upstreamHeaders(extra) {
   );
 }
 
+/**
+ * Header names whose VALUES must never leave the process.
+ *
+ * The probe reports shape instead — how many cookies and their names, how long a
+ * value was. That is everything a diagnosis needs, and it is what makes a header
+ * log safe to expose on a publicly reachable endpoint: the response can be read
+ * by anyone who can call it, and these are live session credentials.
+ */
+const SENSITIVE_HEADERS = new Set([
+  'cookie',
+  'set-cookie',
+  'authorization',
+  'proxy-authorization',
+  'x-goog-visitor-id',
+]);
+
+/**
+ * Response headers as a plain object.
+ *
+ * `set-cookie` is replaced by the real array where the platform exposes one:
+ * Headers.forEach collapses it into a single comma-joined string, and expiry
+ * dates contain commas, so the joined form cannot be split back apart.
+ */
+function responseHeadersOf(response) {
+  const headers = {};
+  response.headers.forEach((value, name) => {
+    headers[name] = value;
+  });
+  if (typeof response.headers.getSetCookie === 'function') {
+    const setCookies = response.headers.getSetCookie();
+    if (setCookies.length > 0) headers['set-cookie'] = setCookies;
+  }
+  return headers;
+}
+
 let egressCache = null;
 
 /**
@@ -150,11 +185,13 @@ async function describeEgress(endpoints, { cache = true } = {}) {
  * either, and that is a different failure from an IP gate.
  */
 async function fetchWatchPage(videoId, endpoints) {
+  const requestHeaders = upstreamHeaders({
+    accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'accept-language': 'en-US,en;q=0.9',
+  });
+
   const response = await fetch(endpoints.watch(videoId), {
-    headers: upstreamHeaders({
-      accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      'accept-language': 'en-US,en;q=0.9',
-    }),
+    headers: requestHeaders,
     redirect: 'manual',
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -173,6 +210,8 @@ async function fetchWatchPage(videoId, endpoints) {
     // Live session credentials. Used internally, never returned to a caller.
     cookieHeader: setCookies.map((cookie) => cookie.split(';')[0]).join('; '),
     visitorData: visitorMatch ? visitorMatch[1] : null,
+    requestHeaders: requestHeaders,
+    responseHeaders: responseHeadersOf(response),
   };
 }
 
@@ -199,15 +238,30 @@ async function fetchPlayerResponse(videoId, credentials, endpoints) {
   });
 
   const text = await response.text();
+  const sent = headers;
+  const received = responseHeadersOf(response);
+
   let body = null;
   try {
     body = JSON.parse(text);
   } catch {
     // Not JSON: almost certainly an interstitial (consent wall, challenge page).
     // Keeping the first bytes is more useful than a parse error alone.
-    return { status: response.status, body: null, raw: text.slice(0, 400) };
+    return {
+      status: response.status,
+      body: null,
+      raw: text.slice(0, 400),
+      requestHeaders: sent,
+      responseHeaders: received,
+    };
   }
-  return { status: response.status, body, raw: null };
+  return {
+    status: response.status,
+    body,
+    raw: null,
+    requestHeaders: sent,
+    responseHeaders: received,
+  };
 }
 
 /** `OK`, `LOGIN_REQUIRED`, … or null when there is no body to read. */
@@ -235,8 +289,9 @@ function pickAudioOnly(streamingData) {
  * serve this app, so this is part of the verdict rather than a bonus check.
  */
 async function fetchMediaBytes(url) {
+  const requestHeaders = upstreamHeaders({ range: 'bytes=0-2047' });
   const response = await fetch(url, {
-    headers: upstreamHeaders({ range: 'bytes=0-2047' }),
+    headers: requestHeaders,
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const bytes = await response.arrayBuffer();
@@ -245,6 +300,10 @@ async function fetchMediaBytes(url) {
     server: response.headers.get('server'),
     contentRange: response.headers.get('content-range'),
     bytes: bytes.byteLength,
+    headers: {
+      sent: requestHeaders,
+      received: responseHeadersOf(response),
+    },
   };
 }
 
@@ -252,6 +311,11 @@ async function fetchMediaBytes(url) {
  * Summaries rather than the raw bodies: a full player response is large, and
  * neither consumer needs it. The watch summary deliberately omits cookieHeader
  * and visitorData — those are live session credentials.
+ *
+ * `headers.sent` is what we asked the transport to send. undici layers its own
+ * transport headers on top (accept-encoding, host, connection); those are
+ * identical on every host and are not where a block would originate, so they are
+ * not enumerated here.
  */
 function summarizeWatch(watch) {
   if (!watch) return null;
@@ -261,6 +325,7 @@ function summarizeWatch(watch) {
     cookieNames: watch.cookieNames,
     hasVisitorData: watch.hasVisitorData,
     hasOgUrl: watch.hasOgUrl,
+    headers: { sent: watch.requestHeaders, received: watch.responseHeaders },
   };
 }
 
@@ -277,6 +342,10 @@ function summarizePlayer(playerResult) {
     adaptiveFormatCount: streamingData?.adaptiveFormats?.length ?? 0,
     hasDashManifest: Boolean(streamingData?.dashManifestUrl),
     rawHead: playerResult.raw ?? null,
+    headers: {
+      sent: playerResult.requestHeaders ?? null,
+      received: playerResult.responseHeaders ?? null,
+    },
   };
 }
 

@@ -48,11 +48,14 @@ function close(server) {
 async function withFakeYoutube(options, body) {
   const playability = options.playability ?? 'OK';
   const cookieNames = options.cookieNames ?? ['VISITOR_INFO1_LIVE', 'YSC'];
-  const ctx = { hits: [] };
+  const ctx = { hits: [], requests: [] };
 
   const upstream = http.createServer((req, res) => {
     const { pathname } = new URL(req.url, 'http://127.0.0.1');
     ctx.hits.push(pathname);
+    // Recorded so a test can assert what actually reached the wire, rather than
+    // taking the probe's own account of what it sent on trust.
+    ctx.requests.push({ pathname, headers: req.headers });
 
     if (pathname === '/egress') {
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -107,7 +110,10 @@ async function withFakeYoutube(options, body) {
           return;
         }
 
-        res.writeHead(200, { 'content-type': 'application/json' });
+        res.writeHead(200, {
+          'content-type': 'application/json',
+          'x-fake-yt': 'yes',
+        });
         res.end(
           JSON.stringify({
             playabilityStatus: { status: 'OK' },
@@ -275,5 +281,49 @@ test('the response never carries the harvested cookie values', async () => {
     const result = JSON.parse(text);
     assert.equal(result.watch.cookieHeader, undefined);
     assert.equal(result.watch.visitorData, undefined);
+  });
+});
+
+test('reports the headers sent and received at every step', async () => {
+  await withFakeYoutube({}, async ({ url, ctx }) => {
+    const result = await (await fetch(url('/api/probe'))).json();
+
+    // Sent — what we asked the transport to put on the wire. `origin` in
+    // particular: a youtubei POST with a foreign Origin is answered with a 403
+    // HTML page, which would otherwise read as a blocked host.
+    assert.equal(result.watch.headers.sent.origin, 'https://www.youtube.com');
+    assert.equal(result.player.headers.sent.origin, 'https://www.youtube.com');
+    assert.ok(result.player.headers.sent['user-agent'], 'the forced UA should be reported');
+    assert.ok(
+      result.player.headers.sent['x-goog-visitor-id'],
+      'the visitor id should be reported as sent',
+    );
+
+    // Received — what the upstream actually answered with.
+    assert.equal(result.watch.headers.received['content-type'], 'text/html; charset=utf-8');
+    assert.equal(result.player.headers.received['x-fake-yt'], 'yes');
+    assert.equal(result.media.headers.received.server, 'gvs 1.0');
+
+    // And the session really crossed the wire, not merely reported as sent.
+    const playerCall = ctx.requests.find((r) => r.pathname === '/player' && r.headers.cookie);
+    assert.ok(playerCall, 'the credentialed call must carry a cookie header');
+    assert.match(
+      playerCall.headers.cookie,
+      /VISITOR_INFO1_LIVE=SECRET-VISITOR_INFO1_LIVE/,
+    );
+  });
+});
+
+test('redacts credential values out of the reported headers', async () => {
+  await withFakeYoutube({}, async ({ url }) => {
+    const text = await (await fetch(url('/api/probe'))).text();
+
+    // The shape is the diagnosis; the value is a live session. /api/probe is
+    // reachable by anyone who can reach the deployment, so a header log that
+    // carried values would be a way to hand out sessions.
+    assert.match(text, /<redacted: 2 cookie\(s\): VISITOR_INFO1_LIVE, YSC>/);
+    assert.match(text, /<redacted: \d+ chars>/);
+    assert.ok(!text.includes('SECRET-VISITOR_INFO1_LIVE'));
+    assert.ok(!text.includes('SECRET-YSC'));
   });
 });

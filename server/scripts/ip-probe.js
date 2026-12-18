@@ -9,18 +9,25 @@
  * YouTube. One implementation is what makes that impossible.
  *
  * Usage:
- *   node server/scripts/ip-probe.js [videoId]
+ *   node server/scripts/ip-probe.js [videoId] [--headers]
  *   npm run probe:ip
  *
  * Exit status:
  *   0  playable end to end (player OK *and* media bytes fetched)
  *   1  blocked (YouTube answered, but refused)
  *   2  the probe could not run (network/DNS/timeout), or a bad argument
+ *
+ * --headers prints the request and response headers for every step. That is the
+ * difference between "YouTube refused" and "YouTube refused a request that
+ * looked wrong", which is worth the extra screen when a verdict is surprising.
  */
 
 'use strict';
 
 const { DEFAULT_VIDEO_ID, isVideoId, runProbe } = require('../src/probe');
+
+const args = process.argv.slice(2);
+const showHeaders = args.includes('--headers');
 
 function line(char = '-') {
   return char.repeat(72);
@@ -65,8 +72,20 @@ function playerLines(label, player, note) {
   return out;
 }
 
+function headerLines(label, headers) {
+  if (!headers) return [];
+  const out = [`headers/${label}:`];
+  for (const [name, value] of Object.entries(headers.sent ?? {})) {
+    out.push(`  > ${name}: ${value}`);
+  }
+  for (const [name, value] of Object.entries(headers.received ?? {})) {
+    out.push(`  < ${name}: ${value}`);
+  }
+  return out;
+}
+
 async function main() {
-  const videoId = process.argv[2] ?? DEFAULT_VIDEO_ID;
+  const videoId = args.find((arg) => !arg.startsWith('--')) ?? DEFAULT_VIDEO_ID;
   if (!isVideoId(videoId)) {
     console.error('videoId must be exactly 11 characters of [A-Za-z0-9_-].');
     return 2;
@@ -110,6 +129,18 @@ async function main() {
   }
   for (const text of playerLines('with cookies: ', result.player, '')) console.log(text);
   console.log(line());
+
+  // Ahead of the blocked branch on purpose: a blocked verdict is exactly when the
+  // headers are worth reading, and that path returns early.
+  if (showHeaders) {
+    for (const text of headerLines('watch', result.watch?.headers)) console.log(text);
+    for (const text of headerLines('anonymous', result.anonymous?.headers)) console.log(text);
+    for (const text of headerLines('credentialed', result.player?.headers)) console.log(text);
+    if (result.media?.headers) {
+      for (const text of headerLines('media', result.media.headers)) console.log(text);
+    }
+    console.log(line());
+  }
 
   if (result.verdict === 'blocked') {
     console.log('VERDICT     : BLOCKED');
